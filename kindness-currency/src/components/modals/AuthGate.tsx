@@ -8,6 +8,7 @@ import { ctaCopy } from '@/constants/ctaCopy'
 import { flags } from '@/lib/flags'
 import { safeNextPath } from '@/lib/authRedirect'
 import { TabPills } from '@/components/shared/TabPills'
+import { TurnstileWidget } from '@/components/shared/TurnstileWidget'
 
 export type AuthGateProps = {
   /** Page to go to once signed in (path only — anything else becomes "/"). Also what the emailed link returns to. */
@@ -83,6 +84,9 @@ function describeSendError(error: SendErrorLike): string {
   return 'Something went wrong sending your link. Please try again.'
 }
 
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''
+const CAPTCHA_WAITING_ERROR = 'Just confirming you are human. Give it a second and try again.'
+
 const noSubscription = () => () => {}
 
 // Reads the saved sign-in without an effect: the server (and the first hydration pass) see "nothing
@@ -131,11 +135,30 @@ function AuthGateForm({
 
   const callbackUrl = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`
 
+  // "Verify you are human": Supabase checks this token before it sends any email. Tokens are single
+  // use, so every send attempt (pass or fail) asks the widget for a new one. When no site key is
+  // configured (local dev, tests) the check is off and nothing changes.
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaResetKey, setCaptchaResetKey] = useState(0)
+  const refreshCaptcha = () => {
+    setCaptchaToken(null)
+    setCaptchaResetKey(key => key + 1)
+  }
+  // True (and explains why) when a send must wait for the human check to finish.
+  const captchaBlocksSend = () => {
+    if (!TURNSTILE_SITE_KEY || captchaToken) return false
+    setError(CAPTCHA_WAITING_ERROR)
+    return true
+  }
+
   // Login only ever signs in existing accounts; signup creates one and stores the name.
-  const otpOptions = () =>
-    mode === 'login'
-      ? { emailRedirectTo: callbackUrl(), shouldCreateUser: false }
-      : { emailRedirectTo: callbackUrl(), data: { full_name: name.trim() } }
+  const otpOptions = () => {
+    const base =
+      mode === 'login'
+        ? { emailRedirectTo: callbackUrl(), shouldCreateUser: false }
+        : { emailRedirectTo: callbackUrl(), data: { full_name: name.trim() } }
+    return captchaToken ? { ...base, captchaToken } : base
+  }
 
   useEffect(() => {
     if (cooldownEndsAt <= Date.now()) return
@@ -160,6 +183,7 @@ function AuthGateForm({
     if (cooldown > 0) return
     const trimmedEmail = email.trim()
     setError('')
+    if (captchaBlocksSend()) return
     const rateLimit = await checkAuthRateLimitAction(trimmedEmail)
     if (!rateLimit.allowed) {
       setError(rateLimit.error)
@@ -167,6 +191,7 @@ function AuthGateForm({
     }
     const supabase = createClient()
     const { error: otpError } = await supabase.auth.signInWithOtp({ email: trimmedEmail, options: otpOptions() })
+    refreshCaptcha()
     if (otpError) {
       setError(describeSendError(otpError))
       return
@@ -184,9 +209,12 @@ function AuthGateForm({
       setError("That doesn't look like a valid email address.")
       return
     }
-    setSubmitting(true)
     setError('')
     setNoAccount(false)
+    // The dev shortcut below never emails anyone, so only real sends wait on the human check.
+    const sendsEmail = mode !== 'login' || process.env.NODE_ENV === 'production'
+    if (sendsEmail && captchaBlocksSend()) return
+    setSubmitting(true)
 
     if (mode === 'login') {
       // Dev-only shortcut: skips the inbox round trip so local testing doesn't need real email
@@ -224,6 +252,7 @@ function AuthGateForm({
         email: trimmedEmail,
         options: otpOptions(),
       })
+      refreshCaptcha()
       setSubmitting(false)
       if (otpError) {
         // Only Supabase's "signups not allowed" response (what shouldCreateUser: false returns for
@@ -252,6 +281,7 @@ function AuthGateForm({
       email: trimmedEmail,
       options: otpOptions(),
     })
+    refreshCaptcha()
     setSubmitting(false)
     if (otpError) {
       setError(describeSendError(otpError))
@@ -469,6 +499,13 @@ function AuthGateForm({
               instead of your main inbox. Search for &quot;Kindness Currency&quot; if it&apos;s hard to
               spot.
             </div>
+          </div>
+        )}
+        {/* Outside the step switch so the same widget survives form -> code and can mint a fresh
+            token for Resend. Renders nothing visible unless Cloudflare wants an interaction. */}
+        {TURNSTILE_SITE_KEY && (
+          <div className="mt-3">
+            <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onToken={setCaptchaToken} resetKey={captchaResetKey} />
           </div>
         )}
       </div>
