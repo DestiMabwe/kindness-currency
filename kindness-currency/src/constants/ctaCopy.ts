@@ -44,6 +44,7 @@ export const ctaCopy = {
   authModalResumeNoticeNoEmail:
     "That sign-in link was opened in a different browser than the one you started in, so it couldn't finish. Enter your email and we'll send a fresh code.",
   authModalResend: 'Send a new code',
+  authModalBackAria: 'Back to change your email',
   authModalFixEmailPrompt: 'Not your email?',
   authModalFixEmailAction: "Fix it and we'll send a new code",
   authModalCodeError: "That code didn't work. Check it or send a new one",

@@ -363,6 +363,16 @@ describe('AuthGate', () => {
       expect(screen.getByLabelText('Email address')).toHaveFocus()
       expect(screen.queryByLabelText('6-digit code')).not.toBeInTheDocument()
     })
+
+    it('has a back button that returns to the form with their email kept', async () => {
+      await reachCodeStep()
+
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.authModalBackAria }))
+
+      expect(screen.getByLabelText('Email address')).toHaveValue('alex@example.com')
+      expect(screen.getByLabelText('Email address')).toHaveFocus()
+      expect(screen.queryByLabelText('6-digit code')).not.toBeInTheDocument()
+    })
   })
 
   it('shows a generic error and stays on the form for an unrecognized failure', async () => {
