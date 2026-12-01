@@ -174,6 +174,16 @@ function AuthGateForm({
     setCooldownEndsAt(current + RESEND_COOLDOWN_SECONDS * 1000)
   }
 
+  // Wrong address? Back to the form with what they typed still in place, ready to edit and resend.
+  const goBackToEmail = () => {
+    clearPendingSignIn()
+    setRememberedEmail(null)
+    setCode('')
+    setError('')
+    setFixingEmail(true)
+    setStep('form')
+  }
+
   const goToCodeStep = () => {
     rememberSend()
     setStep('otp')
@@ -443,6 +453,14 @@ function AuthGateForm({
           </div>
         ) : (
           <div className="py-1.5 text-center">
+            <button
+              type="button"
+              onClick={goBackToEmail}
+              aria-label={ctaCopy.authModalBackAria}
+              className="-mt-1 -ml-2 flex h-11 w-11 items-center justify-center rounded-full text-[22px] font-bold text-[#1A1A2E] transition-transform active:scale-90"
+            >
+              <span aria-hidden="true">&lt;</span>
+            </button>
             <div aria-hidden="true" className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF8F00] text-2xl text-white">✉</div>
             <h2 id="auth-gate-heading" className="mt-4 text-[23px] font-extrabold text-[#1A1A2E] italic" style={{ fontFamily: 'var(--font-playfair)' }}>
               {ctaCopy.authModalCodeHeading}
@@ -481,14 +499,7 @@ function AuthGateForm({
               {ctaCopy.authModalFixEmailPrompt}{' '}
               <button
                 type="button"
-                onClick={() => {
-                  clearPendingSignIn()
-                  setRememberedEmail(null)
-                  setCode('')
-                  setError('')
-                  setFixingEmail(true)
-                  setStep('form')
-                }}
+                onClick={goBackToEmail}
                 className="font-bold text-[#C2185B] underline"
               >
                 {ctaCopy.authModalFixEmailAction}
