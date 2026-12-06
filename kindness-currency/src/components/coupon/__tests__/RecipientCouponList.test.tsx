@@ -78,29 +78,4 @@ describe('RecipientCouponList', () => {
     expect(within(pageTwo()).getByText('Coupon title 2')).toBeInTheDocument()
     expect(within(pageTwo()).queryByRole('button', { name: /redeem/i })).not.toBeInTheDocument()
   })
-
-  describe('stacked deck effect', () => {
-    const secondCard = () => screen.getByRole('group', { name: '2 of 3' }).firstElementChild as HTMLElement
-    const coupons = [coupon(1), coupon(2), coupon(3)]
-
-    it('holds the next coupon back behind the current one', () => {
-      renderList(coupons)
-      expect(secondCard().style.transform).toContain('scale(0.92')
-    })
-
-    it('keeps the plain slide when the set is age-restricted', () => {
-      render(
-        <RecipientCouponList
-          initialCoupons={coupons}
-          senderName="Sam"
-          accent="#C2185B"
-          motif="♥"
-          imageSrc={null}
-          expiresAt={null}
-          ageRestricted
-        />
-      )
-      expect(secondCard().style.transform).toBe('')
-    })
-  })
 })

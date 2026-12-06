@@ -15,8 +15,6 @@ export type RecipientCouponListProps = {
   motif: string
   imageSrc: string | null
   expiresAt: string | null
-  /** Age-restricted sets keep the plain slide, without the stacked-deck effect. */
-  ageRestricted?: boolean
 }
 
 export function RecipientCouponList({
@@ -26,7 +24,6 @@ export function RecipientCouponList({
   motif,
   imageSrc,
   expiresAt,
-  ageRestricted = false,
 }: RecipientCouponListProps) {
   // Sorted once: a coupon redeemed mid-visit keeps its page, so the book doesn't shuffle under the reader.
   const [coupons, setCoupons] = useState(() => sortCouponsForDisplay(initialCoupons))
@@ -58,7 +55,6 @@ export function RecipientCouponList({
     <>
       <CouponBook
         label="Your coupons"
-        deck={!ageRestricted}
         slides={coupons.map((coupon) => (
           <CouponCardHero
             key={coupon.id}

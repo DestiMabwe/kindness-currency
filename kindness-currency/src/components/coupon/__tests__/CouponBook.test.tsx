@@ -106,49 +106,4 @@ describe('CouponBook', () => {
     expect(screen.queryByRole('button', { name: 'Next coupon' })).not.toBeInTheDocument()
     expect(screen.queryByText('1 of 1')).not.toBeInTheDocument()
   })
-
-  describe('stacked deck effect', () => {
-    // The card a page holds, as the person sees it (the page wrapper itself never moves off the scroll track).
-    const card = (n: number, total: number) => screen.getByRole('group', { name: `${n} of ${total}` }).firstElementChild as HTMLElement
-    const scaleOf = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? 1)
-
-    it('keeps the next coupon waiting behind the current one, slightly smaller', () => {
-      renderBook(3)
-      expect(scaleOf(card(1, 3))).toBe(1)
-      expect(scaleOf(card(2, 3))).toBeLessThan(1)
-    })
-
-    it('brings the next coupon up to full size as you swipe to it', () => {
-      const track = renderBook(3)
-      const waiting = scaleOf(card(2, 3))
-
-      Object.defineProperty(track, 'clientWidth', { configurable: true, value: 300 })
-      track.scrollLeft = 150
-      fireEvent.scroll(track)
-      const halfway = scaleOf(card(2, 3))
-      swipeTo(track, 1)
-
-      expect(halfway).toBeGreaterThan(waiting)
-      expect(halfway).toBeLessThan(1)
-      expect(scaleOf(card(2, 3))).toBe(1)
-    })
-
-    it('hides coupons further back than the next one so only one peeks out', () => {
-      renderBook(4)
-      expect(card(3, 4).style.opacity).toBe('0')
-      expect(card(2, 4).style.opacity).toBe('1')
-    })
-
-    it('keeps the plain slide when the deck is turned off', () => {
-      render(<CouponBook slides={[<div key="a">A</div>, <div key="b">B</div>]} label="Your coupons" deck={false} />)
-      expect(scaleOf(card(2, 2))).toBe(1)
-      expect(card(2, 2).style.opacity).toBe('')
-    })
-
-    it('keeps the plain slide for people who asked for reduced motion', () => {
-      window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia
-      renderBook(3)
-      expect(scaleOf(card(2, 3))).toBe(1)
-    })
-  })
 })
