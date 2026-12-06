@@ -28,7 +28,6 @@ export const ctaCopy = {
   howYouCreateNext: 'Next →',
   howYouCreateBack: '← Back',
   howYouCreateDone: 'Done',
-  howYouCreateMoreInside: (count: number) => `+ ${count} more inside`,
   howYouCreateSenderName: 'Your Name',
   howYouCreateRecipientBanner: 'This is what your loved one sees',
   authModalHeading: 'Almost there: save your coupons',
