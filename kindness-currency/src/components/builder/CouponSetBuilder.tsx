@@ -598,6 +598,7 @@ export function CouponSetBuilder({
           imageSrc={visuals?.imageSrc ?? null}
           expiresAt={builder.state.expiryDate || null}
           recipientPreview={{ senderName: builder.state.senderName, senderMessage: builder.state.senderMessage || null }}
+          ageRestricted={selectedTemplate?.is_age_restricted ?? false}
           onClose={() => setPreviewOpen(false)}
         />
       )}

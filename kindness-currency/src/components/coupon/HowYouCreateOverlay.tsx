@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { CouponCardHero } from '@/components/coupon/CouponCardHero'
+import { CouponBook } from '@/components/coupon/CouponBook'
 import { GiftMessageCard } from '@/components/give/GiftMessageCard'
 import { useDelayedMessageReveal } from '@/hooks/useDelayedMessageReveal'
 import { couponsFromTemplate, type BuilderCoupon } from '@/hooks/useCouponSetBuilder'
@@ -97,6 +98,18 @@ function RecipientBanner({ accent }: { accent: string }) {
   )
 }
 
+/** The last page of a sample book: tells the buyer how much more of the set they get beyond the coupons shown. */
+function MoreInsideCard({ count, accent }: { count: number; accent: string }) {
+  return (
+    <div
+      className="flex min-h-[200px] w-full max-w-[620px] items-center justify-center rounded-2xl border-2 border-dashed px-6 text-center text-[22px] font-bold text-white italic"
+      style={{ borderColor: accent, fontFamily: 'var(--font-playfair)' }}
+    >
+      {ctaCopy.howYouCreateMoreInside(count)}
+    </div>
+  )
+}
+
 /** A disabled-looking snapshot of the real "Who's it for?" form — same fields, same placeholders, un-editable. */
 function DetailsFormMockup() {
   return (
@@ -159,6 +172,35 @@ export function HowYouCreateOverlay({ template, onClose }: { template: TemplateW
   const visuals = templateVisuals[template.slug as TemplateSlug]
   const coupons = couponsFromTemplate(template)
   const sampleCoupons = coupons.slice(0, 3)
+  const moreCount = coupons.length - sampleCoupons.length
+  // Age-restricted sets keep the plain vertical stack: no book effect, no teaser.
+  const asBook = !template.is_age_restricted
+
+  const renderSamples = (showRedeem: boolean) => {
+    const cards = sampleCoupons.map((coupon) => (
+      <CouponCardHero
+        key={coupon.id}
+        serviceTitle={coupon.serviceTitle}
+        microCopy={coupon.microCopy}
+        finePrint={coupon.finePrint}
+        backgroundColor={coupon.backgroundColor}
+        backgroundEffect={coupon.backgroundEffect}
+        status="sent"
+        showRedeem={showRedeem}
+        accent={visuals.accent}
+        motif={visuals.motif}
+        imageSrc={visuals.imageSrc}
+        expiresAt={null}
+      />
+    ))
+    if (!asBook) return cards
+    const slides = moreCount > 0 ? [...cards, <MoreInsideCard key="more" count={moreCount} accent={visuals.accent} />] : cards
+    return (
+      <div className="w-full">
+        <CouponBook label="Sample coupons" slides={slides} />
+      </div>
+    )
+  }
 
   const progress = PROGRESS_FOR_STEP[step]
   const [messageOpen, closeMessage] = useDelayedMessageReveal(step === 'send', SEND_MESSAGE_REVEAL_DELAY_MS)
@@ -169,22 +211,7 @@ export function HowYouCreateOverlay({ template, onClose }: { template: TemplateW
         <TimelineHeader progress={progress} accent={visuals.accent} onClose={onClose} />
         <RecipientBanner accent={visuals.accent} />
         <div className="flex flex-1 flex-col items-center gap-6 overflow-y-auto px-4.5 pt-32 pb-6.5">
-          {sampleCoupons.map((coupon) => (
-            <CouponCardHero
-              key={coupon.id}
-              serviceTitle={coupon.serviceTitle}
-              microCopy={coupon.microCopy}
-              finePrint={coupon.finePrint}
-              backgroundColor={coupon.backgroundColor}
-              backgroundEffect={coupon.backgroundEffect}
-              status="sent"
-              showRedeem
-              accent={visuals.accent}
-              motif={visuals.motif}
-              imageSrc={visuals.imageSrc}
-              expiresAt={null}
-            />
-          ))}
+          {renderSamples(true)}
         </div>
         <div className="flex justify-center px-5 pb-8">
           <button
@@ -224,22 +251,7 @@ export function HowYouCreateOverlay({ template, onClose }: { template: TemplateW
           </>
         )}
 
-        {step === 'preview' &&
-          sampleCoupons.map((coupon) => (
-            <CouponCardHero
-              key={coupon.id}
-              serviceTitle={coupon.serviceTitle}
-              microCopy={coupon.microCopy}
-              finePrint={coupon.finePrint}
-              backgroundColor={coupon.backgroundColor}
-              backgroundEffect={coupon.backgroundEffect}
-              status="sent"
-              accent={visuals.accent}
-              motif={visuals.motif}
-              imageSrc={visuals.imageSrc}
-              expiresAt={null}
-            />
-          ))}
+        {step === 'preview' && renderSamples(false)}
       </div>
 
       <div className="flex items-center justify-between gap-3 px-5 pb-8">

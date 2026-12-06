@@ -17,6 +17,27 @@ const coupon = (overrides: Partial<BuilderCoupon> = {}): BuilderCoupon => ({
 })
 
 describe('PreviewOverlay', () => {
+  describe('coupon book', () => {
+    const set = [coupon({ id: 'a', serviceTitle: 'First' }), coupon({ id: 'b', serviceTitle: 'Second' }), coupon({ id: 'c', serviceTitle: 'Third' })]
+    const renderSet = (ageRestricted?: boolean) =>
+      render(
+        <PreviewOverlay coupons={set} accent="#C2185B" motif="♥" imageSrc={null} expiresAt={null} onClose={vi.fn()} ageRestricted={ageRestricted} />
+      )
+
+    it("pages through all of the sender's coupons as a book, with no teaser card", () => {
+      renderSet()
+      expect(screen.getByRole('region', { name: 'Your coupons' })).toBeInTheDocument()
+      expect(screen.getByText('1 of 3')).toBeInTheDocument()
+      expect(screen.queryByText(/more inside/)).not.toBeInTheDocument()
+    })
+
+    it('keeps the vertical stack for an age-restricted set', () => {
+      renderSet(true)
+      expect(screen.queryByRole('region', { name: 'Your coupons' })).not.toBeInTheDocument()
+      expect(screen.getByText('Third')).toBeInTheDocument()
+    })
+  })
+
   describe('without recipientPreview (generic template-sample preview)', () => {
     it('goes straight to the coupon list, with no message popup', () => {
       render(

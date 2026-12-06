@@ -102,6 +102,7 @@ export default async function GivePage({ params }: { params: Promise<{ id: strin
           motif={visuals.motif}
           imageSrc={imageSrc}
           expiresAt={giveData.expiry_date}
+          ageRestricted={giveData.is_age_restricted}
         />
 
         <div className="mx-4 mt-6 rounded-[20px] bg-[#1A1A2E] p-5 text-center">
