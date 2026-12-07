@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ctaCopy } from '@/constants/ctaCopy'
+import { GiftNextSteps } from '@/components/shared/GiftNextSteps'
 
 export type GiftReadyScreenProps = {
   shareLink: string
@@ -99,6 +100,9 @@ export function GiftReadyScreen({ shareLink, senderName, recipientName, onStartO
           >
             Share…
           </button>
+        </div>
+        <div className="-mx-5.5 mt-4.5">
+          <GiftNextSteps recipientName={recipientName} />
         </div>
         <button
           type="button"

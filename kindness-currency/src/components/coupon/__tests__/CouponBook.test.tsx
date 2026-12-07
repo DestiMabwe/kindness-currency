@@ -12,9 +12,9 @@ function swipeTo(track: HTMLElement, page: number, width = 300) {
   fireEvent.scroll(track)
 }
 
-function renderBook(count = 3) {
+function renderBook(count = 3, deck = false) {
   const slides = Array.from({ length: count }, (_, i) => <div key={i}>Coupon {i + 1}</div>)
-  render(<CouponBook slides={slides} label="Your coupons" />)
+  render(<CouponBook slides={slides} label="Your coupons" deck={deck} />)
   return screen.getByTestId('coupon-book-track')
 }
 
@@ -105,5 +105,67 @@ describe('CouponBook', () => {
     renderBook(1)
     expect(screen.queryByRole('button', { name: 'Next coupon' })).not.toBeInTheDocument()
     expect(screen.queryByText('1 of 1')).not.toBeInTheDocument()
+  })
+
+  describe('stacked deck effect', () => {
+    // The card a page holds, as the person sees it (the page wrapper itself never moves off the scroll track).
+    const card = (n: number, total: number) => screen.getByRole('group', { name: `${n} of ${total}` }).firstElementChild as HTMLElement
+    const scaleOf = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? 1)
+
+    it('keeps the next coupon waiting behind the current one, slightly smaller', () => {
+      renderBook(3, true)
+      expect(scaleOf(card(1, 3))).toBe(1)
+      expect(scaleOf(card(2, 3))).toBeLessThan(1)
+    })
+
+    it('brings the next coupon up to full size as you swipe to it', () => {
+      const track = renderBook(3, true)
+      const waiting = scaleOf(card(2, 3))
+
+      Object.defineProperty(track, 'clientWidth', { configurable: true, value: 300 })
+      track.scrollLeft = 150
+      fireEvent.scroll(track)
+      const halfway = scaleOf(card(2, 3))
+      swipeTo(track, 1)
+
+      expect(halfway).toBeGreaterThan(waiting)
+      expect(halfway).toBeLessThan(1)
+      expect(scaleOf(card(2, 3))).toBe(1)
+    })
+
+    it('hides coupons further back than the next one so only one peeks out', () => {
+      renderBook(4, true)
+      expect(card(3, 4).style.opacity).toBe('0')
+      expect(card(2, 4).style.opacity).toBe('1')
+    })
+
+    it('keeps the plain slide unless the deck is asked for', () => {
+      render(<CouponBook slides={[<div key="a">A</div>, <div key="b">B</div>]} label="Your coupons" />)
+      expect(scaleOf(card(2, 2))).toBe(1)
+      expect(card(2, 2).style.opacity).toBe('')
+    })
+
+    it('keeps the plain slide for people who asked for reduced motion', () => {
+      window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia
+      renderBook(3, true)
+      expect(scaleOf(card(2, 3))).toBe(1)
+    })
+  })
+
+  describe('framed book', () => {
+    const renderFramed = () => {
+      render(<CouponBook slides={[<div key="a">A</div>, <div key="b">B</div>, <div key="c">C</div>]} label="Sample" frame />)
+    }
+    const pages = () => screen.getAllByRole('group')
+
+    it('gives every page the same inset on all four sides, so the borders are equal', () => {
+      renderFramed()
+      const insets = pages().map((p) => [p.style.paddingTop, p.style.paddingRight, p.style.paddingBottom, p.style.paddingLeft])
+      for (const inset of insets) {
+        expect(inset[0]).not.toBe('')
+        expect(new Set(inset).size).toBe(1)
+        expect(inset).toEqual(insets[0])
+      }
+    })
   })
 })

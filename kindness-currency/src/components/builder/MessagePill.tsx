@@ -3,10 +3,9 @@
 import { ctaCopy } from '@/constants/ctaCopy'
 
 /**
- * The edit-message button on step 3 of both builders. Render it inside the sticky bottom bar,
+ * The edit-message button in the coupon editor, in both builders. Render it inside the sticky bottom bar,
  * in the same row as the Preview button: it sits in the bar's normal flow, so it never floats
- * over the personalization options scrolling behind the bar. Always reads "Edit your message":
- * the message is written on the details step, so by step 3 there's something to edit.
+ * over the personalization options scrolling behind the bar. Always reads "Edit your message".
  */
 export function MessagePill({ onClick }: { onClick: () => void }) {
   return (

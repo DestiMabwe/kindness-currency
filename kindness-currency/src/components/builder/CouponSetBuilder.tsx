@@ -27,12 +27,12 @@ import {
   initiateSendCheckoutAction,
   verifyCheckoutAction,
   linkSenderAction,
-  checkTemplateEntitlementAction,
 } from '@/app/create/actions'
 import { resumePaystackCheckout } from '@/lib/paystack/inline'
 import { GestureFlow, peekPersistedGestureSlug } from '@/components/builder/GestureFlow'
 import { AgeGate } from '@/components/modals/AgeGate'
 import { CouponCardHero } from '@/components/coupon/CouponCardHero'
+import { TemplateCoverBook } from '@/components/builder/TemplateCoverBook'
 import { PreviewOverlay } from '@/components/coupon/PreviewOverlay'
 import { HowYouCreateOverlay } from '@/components/coupon/HowYouCreateOverlay'
 import { GiftReadyScreen } from '@/components/shared/GiftReadyScreen'
@@ -82,12 +82,10 @@ type PendingAgeGate = { template: TemplateWithCoupons; action: 'select' | 'previ
 // provider forces mid "save to your account" click — see the effects below.
 const PENDING_SENDER_READY_KEY = 'kindness-currency:pending-sender-ready'
 
-// Set right before sending someone to log in from Save/Send, or before either an auth-only redirect or a
-// Paystack redirect triggered from the details screen's "Personalise the coupons" gate, so the
+// Set right before sending someone to log in from Save/Send, or before a Paystack redirect, so the
 // redirect's reload knows what the sender was trying to do once they're back — the draft itself
 // survives that redirect via useCouponSetBuilder's own localStorage persistence, so only the
-// intent needs to be remembered separately. 'edit' means "unlock the coupon editor" (see the
-// entitlement gate below) rather than save or send.
+// intent needs to be remembered separately.
 const PENDING_SAVE_INTENT_KEY = 'kindness-currency:pending-save-intent'
 const CHECKOUT_POPUP_ERROR = 'Could not open the payment window. Please try again.'
 
@@ -122,8 +120,6 @@ export function CouponSetBuilder({
   const [featureInterestModal, setFeatureInterestModal] = useState<FeatureInterestSlug | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [checkingEntitlement, setCheckingEntitlement] = useState(false)
-  const [detailsError, setDetailsError] = useState('')
   const [resumedDraftDismissed, setResumedDraftDismissed] = useState(false)
   const attemptedResume = useRef(false)
   const attemptedSaveResume = useRef(false)
@@ -226,73 +222,6 @@ export function CouponSetBuilder({
     void performSave(intent)
   }
 
-  // The coupon editor (Step 3) itself is the paywall, not just the final Send: every template
-  // reachable through this screen is a paid bundle (single-use gestures never get here — see
-  // GestureFlow), so a sender must already hold an unconsumed purchased_instances row for it
-  // before the editor opens. This checks that and either unlocks the editor or sends the sender to
-  // Paystack for exactly this template — reused by the Step 2 button, by the auth-redirect resume,
-  // and by the checkout-return resume below.
-  const unlockEditorIfEntitled = async (slug: TemplateSlug) => {
-    const entitlement = await checkTemplateEntitlementAction(slug)
-    if (entitlement.entitled) {
-      setCheckingEntitlement(false)
-      builder.startEditing()
-      return
-    }
-    if (typeof window !== 'undefined') window.localStorage.setItem(PENDING_SAVE_INTENT_KEY, 'edit')
-    const checkout = await initiateSendCheckoutAction(slug)
-    if (!checkout.success) {
-      setCheckingEntitlement(false)
-      if (typeof window !== 'undefined') window.localStorage.removeItem(PENDING_SAVE_INTENT_KEY)
-      setDetailsError(checkout.error)
-      return
-    }
-    // Same belt-and-suspenders pattern as performSave above: the pending-intent flag stays set as
-    // a fallback for a real Paystack page redirect, while onSuccess/onCancel/onError handle the
-    // common case of the popup resolving without ever leaving this page.
-    try {
-      await resumePaystackCheckout(checkout.accessCode, {
-        onSuccess: async (response) => {
-          if (typeof window !== 'undefined') window.localStorage.removeItem(PENDING_SAVE_INTENT_KEY)
-          const verified = await verifyCheckoutAction(response.reference)
-          if (!verified.paid) {
-            setCheckingEntitlement(false)
-            setDetailsError("Your payment wasn't completed, so the coupon editor isn't unlocked yet. Feel free to try again.")
-            return
-          }
-          builder.startEditing()
-        },
-        onCancel: () => {
-          if (typeof window !== 'undefined') window.localStorage.removeItem(PENDING_SAVE_INTENT_KEY)
-          setCheckingEntitlement(false)
-        },
-        onError: (error) => {
-          if (typeof window !== 'undefined') window.localStorage.removeItem(PENDING_SAVE_INTENT_KEY)
-          setCheckingEntitlement(false)
-          setDetailsError(error.message || CHECKOUT_POPUP_ERROR)
-        },
-      })
-    } catch {
-      if (typeof window !== 'undefined') window.localStorage.removeItem(PENDING_SAVE_INTENT_KEY)
-      setCheckingEntitlement(false)
-      setDetailsError(CHECKOUT_POPUP_ERROR)
-    }
-  }
-
-  const handleContinueToEdit = () => {
-    if (!builder.state.senderName.trim() || !builder.state.recipientName.trim()) return
-    const slug = builder.state.selectedTemplateSlug
-    if (!slug) return
-    if (!isLoggedIn) {
-      if (typeof window !== 'undefined') window.localStorage.setItem(PENDING_SAVE_INTENT_KEY, 'edit')
-      goToLogin()
-      return
-    }
-    setDetailsError('')
-    setCheckingEntitlement(true)
-    void unlockEditorIfEntitled(slug)
-  }
-
   // Right after an anonymous save, remember the setId so that if the sender clicks
   // "Save this to your account" and gets redirected away for auth, the reload below can
   // find it again — the builder's own draft was already cleared by completeSave.
@@ -334,18 +263,19 @@ export function CouponSetBuilder({
   // (declined/abandoned), the resume stops with an explanatory error instead of silently bouncing
   // them to another checkout.
   //
-  // 'edit' resumes into the coupon editor rather than saving/sending: it's reachable from a plain
-  // auth-only redirect (no `?reference=` — re-run the entitlement gate now that they're logged in)
-  // as well as from a checkout return (verify the payment, then unlock straight away). Save/Send
-  // are only reachable from the edit screen, so their pending intent's draft must still be
-  // hydrating (from 'select') until the screen actually reaches 'edit'; 'edit' itself is left
-  // waiting on the details screen instead, since that's where handleContinueToEdit set it.
+  // Save and Send are only reachable from the coupon editor, so their pending intent's draft must still
+  // be hydrating (from 'select') until the screen actually reaches 'edit'.
   useEffect(() => {
     if (attemptedSaveResume.current || !isLoggedIn) return
     if (typeof window === 'undefined') return
     const intent = window.localStorage.getItem(PENDING_SAVE_INTENT_KEY)
-    if (intent !== 'draft' && intent !== 'sent' && intent !== 'edit') return
-    if (builder.state.screen !== (intent === 'edit' ? 'details' : 'edit')) return
+    if (intent === 'edit') {
+      // Left over from when unlocking the editor was a step of its own; there is nothing to resume now.
+      window.localStorage.removeItem(PENDING_SAVE_INTENT_KEY)
+      return
+    }
+    if (intent !== 'draft' && intent !== 'sent') return
+    if (builder.state.screen !== 'edit') return
     attemptedSaveResume.current = true
     window.localStorage.removeItem(PENDING_SAVE_INTENT_KEY)
 
@@ -357,22 +287,6 @@ export function CouponSetBuilder({
     }
 
     const resume = async () => {
-      if (intent === 'edit') {
-        const slug = builder.state.selectedTemplateSlug
-        if (!slug) return
-        if (!reference) {
-          setCheckingEntitlement(true)
-          void unlockEditorIfEntitled(slug)
-          return
-        }
-        const verified = await verifyCheckoutAction(reference)
-        if (!verified.paid) {
-          setDetailsError("Your payment wasn't completed, so the coupon editor isn't unlocked yet. Feel free to try again.")
-          return
-        }
-        builder.startEditing()
-        return
-      }
       if (reference) {
         const verified = await verifyCheckoutAction(reference)
         if (!verified.paid) {
@@ -387,7 +301,7 @@ export function CouponSetBuilder({
       void performSave(intent)
     }
     void resume()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- performSave/unlockEditorIfEntitled are stable per render and would cause an infinite loop if included
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- performSave is stable per render and would cause an infinite loop if included
   }, [isLoggedIn, builder.state.screen])
 
   // Switching to a template other than the one already in progress regenerates that
@@ -395,6 +309,14 @@ export function CouponSetBuilder({
   // any customization on the in-progress one — so that case is routed through a warning
   // instead of loading straight away.
   const proceedToTemplate = (template: TemplateWithCoupons) => {
+    // The coupon builder needs an account. A logged-out visitor's pick is kept in the draft (which is
+    // saved to localStorage), so after logging in they land straight in the builder with this template.
+    // Payment is still asked for when they Send — never before they can design.
+    if (!isLoggedIn) {
+      builder.loadTemplate(template.slug as TemplateSlug, linkedGiftNumber.current)
+      goToLogin()
+      return
+    }
     if (builder.state.selectedTemplateId && builder.state.selectedTemplateId !== template.id) {
       setPendingTemplateSwitch(template)
       return
@@ -471,6 +393,10 @@ export function CouponSetBuilder({
   const selectedTemplate = builder.templateBySlug(builder.state.selectedTemplateSlug as TemplateSlug)
   const visuals = builder.state.selectedTemplateSlug ? templateVisuals[builder.state.selectedTemplateSlug] : null
 
+  // A draft can be sitting on the editor (a pick made just before logging in) while the visitor isn't
+  // logged in yet; the builder needs an account, so they see the gallery until they are.
+  const screen = builder.state.screen === 'edit' && !isLoggedIn ? 'select' : builder.state.screen
+
   if (builder.state.screen === 'giftReady' && builder.state.savedResult) {
     return (
       <>
@@ -494,7 +420,7 @@ export function CouponSetBuilder({
 
   return (
     <div className="min-h-screen">
-      {builder.state.screen === 'select' && (
+      {screen === 'select' && (
         <TemplateSelectScreen
           templates={templates}
           singleUseTemplateIdBySlug={singleUseTemplateIdBySlug}
@@ -512,7 +438,7 @@ export function CouponSetBuilder({
         />
       )}
 
-      {builder.resumedDraft && !resumedDraftDismissed && (builder.state.screen === 'details' || builder.state.screen === 'edit') && (
+      {builder.resumedDraft && !resumedDraftDismissed && screen === 'edit' && (
         <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#1A1A2E]/8 bg-white px-4 py-3.5">
           <div className="flex flex-col gap-1 text-left">
             <span className="text-[12.5px] font-semibold text-[#1A1A2E]">{ctaCopy.resumedDraftBannerText}</span>
@@ -535,28 +461,7 @@ export function CouponSetBuilder({
         </div>
       )}
 
-      {builder.state.screen === 'details' && (
-        <DetailsFormScreen
-          templateName={giftScreenName(selectedTemplate?.name ?? '')}
-          senderName={builder.state.senderName}
-          recipientName={builder.state.recipientName}
-          expiryDate={builder.state.expiryDate}
-          senderMessage={builder.state.senderMessage}
-          messageStarter={visuals?.previewMessage}
-          checkingEntitlement={checkingEntitlement}
-          entitlementError={detailsError}
-          isLoggedIn={isLoggedIn}
-          isAdmin={isAdmin}
-          onBack={builder.backToSelect}
-          onSenderChange={builder.setSenderName}
-          onRecipientChange={builder.setRecipientName}
-          onExpiryChange={builder.setExpiryDate}
-          onSenderMessageChange={builder.setSenderMessage}
-          onContinue={handleContinueToEdit}
-        />
-      )}
-
-      {builder.state.screen === 'edit' && visuals && (
+      {screen === 'edit' && visuals && (
         <EditScreen
           templateName={giftScreenName(selectedTemplate?.name ?? '')}
           senderName={builder.state.senderName}
@@ -571,7 +476,11 @@ export function CouponSetBuilder({
           saveError={saveError}
           isLoggedIn={isLoggedIn}
           isAdmin={isAdmin}
-          onBack={builder.backToDetails}
+          expiryDate={builder.state.expiryDate}
+          onSenderChange={builder.setSenderName}
+          onRecipientChange={builder.setRecipientName}
+          onExpiryChange={builder.setExpiryDate}
+          onBack={builder.backToSelect}
           onPatchCoupon={builder.patchCoupon}
           onPatchAllCoupons={builder.patchAllCoupons}
           onPreview={() => setPreviewOpen(true)}
@@ -665,14 +574,20 @@ function BundleTemplateCard({
       className="overflow-hidden rounded-2xl bg-white shadow-[0_14px_30px_-24px_rgba(26,26,46,0.5)]"
       style={{ border: isCurrent ? `1.5px solid ${visuals.accent}` : '1px solid rgba(26,26,46,0.08)' }}
     >
+      {visuals.coverImageSrc && !template.is_age_restricted ? (
+        <TemplateCoverBook template={template} coverImageSrc={visuals.coverImageSrc} onSelect={onSelect} />
+      ) : (
+        <button type="button" onClick={() => onSelect(template)} className="block w-full text-left">
+          <div className="relative aspect-[1748/1240] w-full">
+            {visuals.coverImageSrc ? (
+              <Image src={visuals.coverImageSrc} alt={template.name} fill sizes="100vw" className="object-cover" />
+            ) : (
+              <TemplateCoverArt name={template.name} accent={visuals.accent} tint={visuals.tint} imageSrc={visuals.imageSrc} />
+            )}
+          </div>
+        </button>
+      )}
       <button type="button" onClick={() => onSelect(template)} className="block w-full text-left">
-        <div className="relative aspect-[1748/1240] w-full">
-          {visuals.coverImageSrc ? (
-            <Image src={visuals.coverImageSrc} alt={template.name} fill sizes="100vw" className="object-cover" />
-          ) : (
-            <TemplateCoverArt name={template.name} accent={visuals.accent} tint={visuals.tint} imageSrc={visuals.imageSrc} />
-          )}
-        </div>
         <div className="px-4 pt-3.5">
           <div className="flex items-center gap-2">
             <div className="text-lg font-bold text-[#1A1A2E]" style={{ fontFamily: 'var(--font-playfair)' }}>
@@ -830,7 +745,7 @@ function TemplateSelectScreen({
           <Link href="/" aria-label="Kindness Currency home">
             <Image src="/logo.png" alt="" width={359} height={257} className="h-6 w-auto" />
           </Link>
-          <div className="font-sans text-[13px] font-semibold tracking-[0.04em] text-[#2C2C2C] uppercase opacity-60">Step 1 of 3</div>
+          <div className="font-sans text-[13px] font-semibold tracking-[0.04em] text-[#2C2C2C] uppercase opacity-60">Step 1 of 2</div>
         </div>
         <div className="flex items-center gap-2">
           <CartIcon />
@@ -863,7 +778,7 @@ function TemplateSelectScreen({
       )}
 
       {showBundleList && (
-      <div className="flex flex-col gap-5 px-5.5 pt-4 pb-7.5">
+      <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5.5 pt-4 pb-7.5 md:grid md:grid-cols-2 lg:grid-cols-3">
         {bundleTemplates.map((template) => (
           <BundleTemplateCard
             key={template.id}
@@ -886,7 +801,7 @@ function TemplateSelectScreen({
             </h2>
             <div className="mt-0.75 text-[12.5px] text-white/70">{ctaCopy.comingSoonSubheading}</div>
           </div>
-          <div className="mt-4 flex flex-col gap-3.25 px-5.5">
+          <div className="mx-auto mt-4 flex max-w-6xl flex-col gap-3.25 px-5.5 md:grid md:grid-cols-2 lg:grid-cols-3">
             {comingSoonTemplates.map((template) => {
               const pairedSlug = pairedSlugBySlug[template.slug]
               const pairedTemplate = pairedSlug ? comingSoonTemplates.find((t) => t.slug === pairedSlug) : undefined
@@ -1306,10 +1221,14 @@ function EditScreen({
   motif,
   imageSrc,
   expiresAt,
+  expiryDate,
   saving,
   saveError,
   isLoggedIn = false,
   isAdmin = false,
+  onSenderChange,
+  onRecipientChange,
+  onExpiryChange,
   onBack,
   onPatchCoupon,
   onPatchAllCoupons,
@@ -1327,10 +1246,14 @@ function EditScreen({
   motif: string
   imageSrc: string
   expiresAt: string | null
+  expiryDate: string
   saving: boolean
   saveError: string
   isLoggedIn?: boolean
   isAdmin?: boolean
+  onSenderChange: (value: string) => void
+  onRecipientChange: (value: string) => void
+  onExpiryChange: (value: string) => void
   onBack: () => void
   onPatchCoupon: (id: string, patch: Partial<BuilderCoupon>) => void
   onPatchAllCoupons: (patch: Partial<Pick<BuilderCoupon, 'backgroundColor' | 'backgroundEffect'>>) => void
@@ -1340,6 +1263,15 @@ function EditScreen({
   onSend: () => void
 }) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
+  // Saving or sending needs both names; they used to be asked on a step of their own before this screen.
+  const [attempted, setAttempted] = useState(false)
+  const missingSender = !senderName.trim()
+  const missingRecipient = !recipientName.trim()
+  const guarded = (action: () => void) => () => {
+    setAttempted(true)
+    if (missingSender || missingRecipient) return
+    action()
+  }
   const originalById = new Map(originalCoupons.map((c) => [c.id, c]))
   const customizedCount = coupons.filter((c) => isCouponCustomized(c, originalById.get(c.id))).length
 
@@ -1361,7 +1293,7 @@ function EditScreen({
           </button>
           <div className="min-w-0 flex-1">
             <div className="font-sans text-[13px] font-semibold tracking-[0.04em] text-[#2C2C2C] uppercase opacity-60">
-              Step 3 of 3 · {templateName}
+              Step 2 of 2 · {templateName}
             </div>
             <div className="mt-0.5 text-[11.5px] text-[#2C2C2C] opacity-60">
               For {recipientName || 'them'} · from {senderName || 'you'} · {customizedCount} of {coupons.length} customized
@@ -1370,6 +1302,45 @@ function EditScreen({
           <CartIcon />
           <HeaderMenu isLoggedIn={isLoggedIn} isAdmin={isAdmin} />
         </div>
+      </div>
+
+      <div className="flex flex-col gap-3.5 border-b border-[#1A1A2E]/7 bg-white/60 px-4.5 py-4">
+        <div className="text-[13px] text-[#2C2C2C] opacity-72">We&apos;ll weave these names through the whole gift.</div>
+        <label className="block">
+          <span className="text-[11px] font-semibold tracking-[0.08em] text-[#2C2C2C] uppercase opacity-60">
+            Your name <span className="font-medium normal-case opacity-60">· required</span>
+          </span>
+          <input
+            value={senderName}
+            onChange={(e) => onSenderChange(e.target.value)}
+            placeholder="e.g. Alex"
+            className="mt-1.5 w-full rounded-xl border-[1.5px] bg-white p-3.5 text-[15px] text-[#1A1A2E] outline-none"
+            style={{ borderColor: attempted && missingSender ? '#C2185B' : 'rgba(26,26,46,0.14)' }}
+          />
+        </label>
+        <label className="block">
+          <span className="text-[11px] font-semibold tracking-[0.08em] text-[#2C2C2C] uppercase opacity-60">
+            Their name <span className="font-medium normal-case opacity-60">· required</span>
+          </span>
+          <input
+            value={recipientName}
+            onChange={(e) => onRecipientChange(e.target.value)}
+            placeholder="e.g. Mom"
+            className="mt-1.5 w-full rounded-xl border-[1.5px] bg-white p-3.5 text-[15px] text-[#1A1A2E] outline-none"
+            style={{ borderColor: attempted && missingRecipient ? '#C2185B' : 'rgba(26,26,46,0.14)' }}
+          />
+        </label>
+        <label className="block">
+          <span className="text-[11px] font-semibold tracking-[0.08em] text-[#2C2C2C] uppercase opacity-60">
+            Expiry date <span className="font-medium normal-case opacity-60">· optional</span>
+          </span>
+          <input
+            value={expiryDate}
+            onChange={(e) => onExpiryChange(e.target.value)}
+            type="date"
+            className="mt-1.5 w-full rounded-xl border-[1.5px] border-[#1A1A2E]/14 bg-white p-3.5 text-[15px] text-[#1A1A2E] outline-none"
+          />
+        </label>
       </div>
 
       <div className="border-b border-[#1A1A2E]/7 bg-white/60 px-4.5 py-3.5">
@@ -1399,6 +1370,8 @@ function EditScreen({
 
       <div className="sticky bottom-0 z-40 mt-3.5 flex flex-col gap-2.5 border-t border-[#1A1A2E]/8 bg-[#FFF8F0]/94 px-4.5 pt-3.5 pb-4 backdrop-blur">
         {saveError && <div className="text-center text-[12.5px] text-[#C2185B]">{saveError}</div>}
+        {attempted && missingSender && <div className="text-center text-[11.5px] text-[#C2185B]">Add your name first ♥</div>}
+        {attempted && missingRecipient && <div className="text-center text-[11.5px] text-[#C2185B]">Add their name first ♥</div>}
         <div className="flex gap-2.5">
           <button type="button" onClick={onPreview} className="flex-1 rounded-[13px] border-[1.5px] border-[#1A1A2E] p-3 font-sans text-sm font-semibold text-[#1A1A2E]">
             {ctaCopy.previewAllCoupons}
@@ -1408,7 +1381,7 @@ function EditScreen({
         <div className="flex gap-2.5">
           <button
             type="button"
-            onClick={onSave}
+            onClick={guarded(onSave)}
             disabled={saving}
             className="flex-1 rounded-[13px] border-[1.5px] border-[#C2185B] p-3.5 font-sans text-sm font-bold text-[#C2185B] disabled:opacity-50"
           >
@@ -1416,7 +1389,7 @@ function EditScreen({
           </button>
           <button
             type="button"
-            onClick={onSend}
+            onClick={guarded(onSend)}
             disabled={saving}
             className="flex-[1.3] rounded-[13px] bg-[#C2185B] p-3.5 font-sans text-sm font-bold text-white disabled:opacity-50"
           >

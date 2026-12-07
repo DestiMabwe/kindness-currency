@@ -124,8 +124,8 @@ describe('CouponSetBuilder', () => {
       expect(screen.getByRole('link', { name: 'Kindness Currency home' })).toHaveAttribute('href', '/')
     })
 
-    it('does not show the logo link on the details screen', async () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+    it('does not show the logo link on the coupon editor', async () => {
+      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
 
       expect(screen.queryByRole('link', { name: 'Kindness Currency home' })).not.toBeInTheDocument()
@@ -167,12 +167,12 @@ describe('CouponSetBuilder', () => {
   })
 
   describe('template selection', () => {
-    it('advances straight to the details screen for a non-restricted template', async () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+    it('goes straight to the coupon editor for a non-restricted template', async () => {
+      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
 
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
 
-      expect(screen.getByText("Who's it for?")).toBeInTheDocument()
+      expect(screen.getByText('Save My Coupons')).toBeInTheDocument()
       expect(screen.queryByText('A grown-up gift')).not.toBeInTheDocument()
     })
 
@@ -183,7 +183,48 @@ describe('CouponSetBuilder', () => {
     })
   })
 
+  describe('coupon book behind the cover picture', () => {
+    const bookName = "Mom's Promise Tokens coupons"
+
+    it('opens on the cover picture, with 3 sample coupons and a "more inside" page behind it', () => {
+      render(<CouponSetBuilder templates={[templateWithFourCoupons]} region="US" />)
+
+      const book = screen.getByRole('region', { name: bookName })
+      expect(within(book).getByText('1 of 5')).toBeInTheDocument()
+      expect(within(book).getByAltText("Mom's Promise Tokens")).toBeInTheDocument()
+      expect(within(book).getByText('Coupon 3')).toBeInTheDocument()
+      expect(within(book).queryByText('Coupon 4')).not.toBeInTheDocument()
+      expect(within(book).getByText(ctaCopy.couponBookMoreInside(1))).toBeInTheDocument()
+    })
+
+    it('keeps the title, description and pay button below the book', () => {
+      render(<CouponSetBuilder templates={[template({ emotional_tone: 'Everyday acts of care.' })]} region="US" />)
+
+      expect(screen.getByText("Mom's Promise Tokens")).toBeInTheDocument()
+      expect(screen.getByText('Everyday acts of care.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: ctaCopy.designMyGiftCta('$2.99') })).toBeInTheDocument()
+    })
+
+    it('still selects the template when the cover picture is tapped', async () => {
+      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
+
+      await userEvent.click(within(screen.getByRole('region', { name: bookName })).getByAltText("Mom's Promise Tokens"))
+
+      expect(screen.getByText('Save My Coupons')).toBeInTheDocument()
+    })
+
+    it('has no book on an age-restricted template, which keeps just its cover', () => {
+      render(<CouponSetBuilder templates={[restrictedTemplate]} region="US" />)
+
+      expect(screen.queryByRole('region', { name: "Lover's Intimate Promises coupons" })).not.toBeInTheDocument()
+      expect(screen.getByAltText("Lover's Intimate Promises")).toBeInTheDocument()
+    })
+  })
+
   describe('"How You Create Your Perfect Gift" walkthrough', () => {
+    // The gallery's own coupon book now shows the same coupon titles, so the overlay is looked at on its own.
+    const overlay = () => within(screen.getByRole('button', { name: 'Close preview' }).closest('.h-dvh') as HTMLElement)
+
     it('opens on the Personalize step, showing a static snapshot of the real form and editor with the template\'s own first default coupon', async () => {
       render(<CouponSetBuilder templates={[template()]} region="US" />)
 
@@ -192,7 +233,7 @@ describe('CouponSetBuilder', () => {
       expect(screen.getByText(ctaCopy.howYouCreateStepPersonalize)).toBeInTheDocument()
       expect(screen.getByText(ctaCopy.howYouCreateDetailsStepLabel)).toBeInTheDocument()
       expect(screen.getByText(ctaCopy.howYouCreateEditStepLabel)).toBeInTheDocument()
-      expect(screen.getByText('One Home-Cooked Meal')).toBeInTheDocument()
+      expect(overlay().getByText('One Home-Cooked Meal')).toBeInTheDocument()
       expect(screen.getByText(ctaCopy.howYouCreatePersonalizeBody)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: ctaCopy.howYouCreateBack })).not.toBeInTheDocument()
     })
@@ -203,10 +244,10 @@ describe('CouponSetBuilder', () => {
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.previewSampleCoupons }))
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.howYouCreateNext }))
 
-      expect(screen.getByText('Coupon 1')).toBeInTheDocument()
-      expect(screen.getByText('Coupon 2')).toBeInTheDocument()
-      expect(screen.getByText('Coupon 3')).toBeInTheDocument()
-      expect(screen.queryByText('Coupon 4')).not.toBeInTheDocument()
+      expect(overlay().getByText('Coupon 1')).toBeInTheDocument()
+      expect(overlay().getByText('Coupon 2')).toBeInTheDocument()
+      expect(overlay().getByText('Coupon 3')).toBeInTheDocument()
+      expect(overlay().queryByText('Coupon 4')).not.toBeInTheDocument()
     })
 
     it('goes back to Personalize from Preview', async () => {
@@ -337,7 +378,6 @@ describe('CouponSetBuilder', () => {
     await userEvent.click(screen.getByText("Mom's Promise Tokens"))
     await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
     await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-    await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
     await userEvent.click(await screen.findByRole('button', { name: ctaCopy.sendWithLove }))
     await screen.findByText('Your gift is ready')
 
@@ -460,19 +500,60 @@ describe('coming soon section', () => {
       expect(screen.getByText("Lover's Intimate Promises")).toBeInTheDocument()
     })
 
-    it('advances to details after confirming 18+', async () => {
-      render(<CouponSetBuilder templates={[restrictedTemplate]} region="US" />)
+    it('opens the coupon editor after confirming 18+', async () => {
+      render(<CouponSetBuilder templates={[restrictedTemplate]} isLoggedIn={true} region="US" />)
 
       await userEvent.click(screen.getByText("Lover's Intimate Promises"))
       await userEvent.click(screen.getByRole('button', { name: "I'm 18+, Continue →" }))
 
-      expect(screen.getByText("Who's it for?")).toBeInTheDocument()
+      expect(screen.getByText('Save My Coupons')).toBeInTheDocument()
     })
   })
 
-  describe('details form', () => {
+  describe('names and expiry inside the coupon editor', () => {
+    it('opens the coupon editor straight after a template is picked, with no separate names step', async () => {
+      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
+
+      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
+
+      expect(screen.queryByText("Who's it for?")).not.toBeInTheDocument()
+      expect(screen.getByText(/Step 2 of 2/)).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('e.g. Alex')).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('e.g. Mom')).toBeInTheDocument()
+      expect(screen.getByText('Save My Coupons')).toBeInTheDocument()
+    })
+
+    it('labels the gallery as step 1 of 2', () => {
+      render(<CouponSetBuilder templates={[template()]} region="US" />)
+
+      expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
+    })
+
+    it('sends a logged-out sender to log in when they pick a template, and keeps their pick for when they are back', async () => {
+      render(<CouponSetBuilder templates={[template()]} region="US" />)
+
+      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
+
+      await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/login?next=%2Fcreate'))
+      expect(screen.queryByPlaceholderText('e.g. Alex')).not.toBeInTheDocument()
+      expect(JSON.parse(window.localStorage.getItem('kindness-currency:coupon-set-draft') ?? 'null')).toMatchObject({
+        selectedTemplateSlug: 'mothers_day',
+      })
+    })
+
+    it('shows the gallery, not the editor, to a logged-out visitor who has a draft in progress', () => {
+      window.localStorage.setItem(
+        'kindness-currency:coupon-set-draft',
+        JSON.stringify({ screen: 'edit', selectedTemplateId: template().id, selectedTemplateSlug: 'mothers_day', senderName: '', recipientName: '', expiryDate: '', coupons: [], savedResult: null })
+      )
+      render(<CouponSetBuilder templates={[template()]} region="US" />)
+
+      expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
+      expect(screen.queryByText('Save My Coupons')).not.toBeInTheDocument()
+    })
+
     it('prefills "Your name" from the name saved on the account, still editable', async () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" defaultSenderName="Alex" />)
+      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" defaultSenderName="Alex" />)
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
 
       const field = screen.getByPlaceholderText('e.g. Alex')
@@ -481,159 +562,42 @@ describe('coming soon section', () => {
       expect(field).toHaveValue('Alex R.')
     })
 
-    it('blocks continuing to the editor without a recipient name or a sender name', async () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+    it('blocks saving without a recipient name or a sender name, saying which is missing', async () => {
+      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
 
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.saveMyCoupons }))
 
       expect(screen.getByText('Add your name first ♥')).toBeInTheDocument()
       expect(screen.getByText('Add their name first ♥')).toBeInTheDocument()
-      expect(screen.queryByText(/coupons ready to personalise/)).not.toBeInTheDocument()
+      expect(saveDraftAction).not.toHaveBeenCalled()
     })
 
-    it('blocks continuing with a recipient name but no sender name', async () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+    it('blocks sending with a recipient name but no sender name', async () => {
+      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
 
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.sendWithLove }))
 
       expect(screen.getByText('Add your name first ♥')).toBeInTheDocument()
-      expect(screen.queryByText('Save My Coupons')).not.toBeInTheDocument()
+      expect(screen.queryByText('Add their name first ♥')).not.toBeInTheDocument()
+      expect(sendCouponSetAction).not.toHaveBeenCalled()
     })
 
-    it('advances to the editor once both names are entered, already logged in and entitled', async () => {
+    it('carries the names and expiry date typed in the editor into the save payload', async () => {
+      saveDraftAction.mockResolvedValue({ success: true, id: 'set-1' })
       render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
       await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
+      fireEvent.change(screen.getByLabelText(/Expiry date/), { target: { value: '2027-02-14' } })
 
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.saveMyCoupons }))
 
-      expect(await screen.findByText('Save My Coupons')).toBeInTheDocument()
-      expect(checkTemplateEntitlementAction).toHaveBeenCalledWith('mothers_day')
-    })
-
-    it('sends a logged-out sender to the login page instead of the editor when continuing — every bundle template is paid', async () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-
-      await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/login?next=%2Fcreate'))
-      expect(screen.queryByText('Save My Coupons')).not.toBeInTheDocument()
-      expect(checkTemplateEntitlementAction).not.toHaveBeenCalled()
-    })
-
-    it('opens the Paystack popup instead of the editor when logged in but not yet entitled', async () => {
-      checkTemplateEntitlementAction.mockResolvedValue({ entitled: false })
-      initiateSendCheckoutAction.mockResolvedValue({ success: true, accessCode: 'access-code-1' })
-      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-
-      await waitFor(() => expect(initiateSendCheckoutAction).toHaveBeenCalledWith('mothers_day', undefined))
-      expect(resumePaystackCheckout).toHaveBeenCalledWith('access-code-1', expect.objectContaining({ onSuccess: expect.any(Function) }))
-      expect(screen.queryByText('Save My Coupons')).not.toBeInTheDocument()
-    })
-
-    it('unlocks the editor once the popup reports success and payment verifies', async () => {
-      checkTemplateEntitlementAction.mockResolvedValue({ entitled: false })
-      initiateSendCheckoutAction.mockResolvedValue({ success: true, accessCode: 'access-code-1' })
-      verifyCheckoutAction.mockResolvedValue({ paid: true, cartSnapshot: [], amountCents: 299 })
-      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-      await waitFor(() => expect(resumePaystackCheckout).toHaveBeenCalled())
-
-      const handlers = resumePaystackCheckout.mock.calls[0][1] as { onSuccess: (r: { reference: string }) => void }
-      handlers.onSuccess({ reference: 'kc_ref_1' })
-
-      expect(await screen.findByText('Save My Coupons')).toBeInTheDocument()
-      expect(verifyCheckoutAction).toHaveBeenCalledWith('kc_ref_1')
-    })
-
-    it('shows a payment-incomplete error instead of unlocking when the popup succeeds but verification says unpaid', async () => {
-      checkTemplateEntitlementAction.mockResolvedValue({ entitled: false })
-      initiateSendCheckoutAction.mockResolvedValue({ success: true, accessCode: 'access-code-1' })
-      verifyCheckoutAction.mockResolvedValue({ paid: false })
-      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-      await waitFor(() => expect(resumePaystackCheckout).toHaveBeenCalled())
-
-      const handlers = resumePaystackCheckout.mock.calls[0][1] as { onSuccess: (r: { reference: string }) => void }
-      handlers.onSuccess({ reference: 'kc_ref_1' })
-
-      expect(await screen.findByText("Your payment wasn't completed, so the coupon editor isn't unlocked yet. Feel free to try again.")).toBeInTheDocument()
-      expect(screen.queryByText('Save My Coupons')).not.toBeInTheDocument()
-    })
-
-    it('shows the checkout error and stays on the details screen if starting checkout fails', async () => {
-      checkTemplateEntitlementAction.mockResolvedValue({ entitled: false })
-      initiateSendCheckoutAction.mockResolvedValue({ success: false, error: 'Something went wrong starting checkout. Please try again.' })
-      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-
-      expect(await screen.findByText('Something went wrong starting checkout. Please try again.')).toBeInTheDocument()
-      expect(screen.queryByText('Save My Coupons')).not.toBeInTheDocument()
-    })
-
-    it('leaves the message field empty by default, offering the template\'s smart default as a tappable suggestion instead', async () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-
-      const textarea = screen.getByPlaceholderText('Something to say before they open it…')
-      expect(textarea).toHaveValue('')
-
-      await userEvent.click(screen.getByText(/For everything you do without ever being asked/))
-
-      expect(textarea).toHaveValue(
-        'For everything you do without ever being asked: a few ways I want to take care of you now.'
+      expect(saveDraftAction).toHaveBeenCalledWith(
+        expect.objectContaining({ sender_name: 'Alex', recipient_name: 'Mom', expiry_date: '2027-02-14' })
       )
-    })
-
-    it('includes a sender message field, and a custom message flows through to the save payload', async () => {
-      saveDraftAction.mockResolvedValue({ success: true, id: 'set-1' })
-      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.clear(screen.getByPlaceholderText('Something to say before they open it…'))
-      await userEvent.type(screen.getByPlaceholderText('Something to say before they open it…'), 'Thinking of you every day.')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-
-      await userEvent.click(await screen.findByRole('button', { name: ctaCopy.saveMyCoupons }))
-
-      expect(saveDraftAction).toHaveBeenCalledWith(expect.objectContaining({ sender_message: 'Thinking of you every day.' }))
-    })
-
-    it('omits sender_message from the save payload when left blank', async () => {
-      saveDraftAction.mockResolvedValue({ success: true, id: 'set-1' })
-      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-
-      await userEvent.click(await screen.findByRole('button', { name: ctaCopy.saveMyCoupons }))
-
-      const payload = saveDraftAction.mock.calls[0][0]
-      expect(payload).not.toHaveProperty('sender_message')
     })
   })
 
@@ -645,7 +609,6 @@ describe('coming soon section', () => {
     await userEvent.click(screen.getByText("Mom's Promise Tokens"))
     await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
     await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-    await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
     if (isLoggedIn) await screen.findByText('Save My Coupons')
   }
 
@@ -727,7 +690,6 @@ describe('coming soon section', () => {
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
       fireEvent.change(screen.getByLabelText(/expiry date/i), { target: { value: '2026-12-25' } })
 
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
       await screen.findByText('Save My Coupons')
       await expandCoupon(/One Home-Cooked Meal/)
 
@@ -780,7 +742,6 @@ describe('coming soon section', () => {
       await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
       // The message field starts empty by default, so this exercises the no-message path.
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
       await screen.findByText('Save My Coupons')
 
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.previewAllCoupons }))
@@ -797,8 +758,9 @@ describe('coming soon section', () => {
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
       await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.editMessageEditLabel }))
       await userEvent.click(screen.getByText(/For everything you do without ever being asked/))
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.editMessageSave }))
       await screen.findByText('Save My Coupons')
 
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.previewAllCoupons }))
@@ -813,9 +775,9 @@ describe('coming soon section', () => {
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
       await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.clear(screen.getByPlaceholderText('Something to say before they open it…'))
-      await userEvent.type(screen.getByPlaceholderText('Something to say before they open it…'), 'Thinking of you every day.')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.editMessageEditLabel }))
+      await userEvent.type(screen.getByLabelText('Your message'), 'Thinking of you every day.')
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.editMessageSave }))
       await screen.findByText('Save My Coupons')
 
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.previewAllCoupons }))
@@ -830,8 +792,6 @@ describe('coming soon section', () => {
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
       await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.clear(screen.getByPlaceholderText('Something to say before they open it…'))
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
       await screen.findByText('Save My Coupons')
 
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.previewAllCoupons }))
@@ -842,7 +802,7 @@ describe('coming soon section', () => {
   })
 
   describe('editing the message from the coupon editor', () => {
-    it('always labels the message button "Edit your message", since the message is written on the details step', async () => {
+    it('always labels the message button "Edit your message"', async () => {
       await goToEditor()
 
       expect(screen.getByRole('button', { name: ctaCopy.editMessageEditLabel })).toHaveTextContent(ctaCopy.editMessageEditLabel)
@@ -853,18 +813,6 @@ describe('coming soon section', () => {
 
       const previewRow = screen.getByRole('button', { name: ctaCopy.previewAllCoupons }).parentElement
       expect(previewRow).toContainElement(screen.getByRole('button', { name: ctaCopy.editMessageEditLabel }))
-    })
-
-    it('shows a floating button to edit a custom message the sender wrote themselves', async () => {
-      render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
-      await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.clear(screen.getByPlaceholderText('Something to say before they open it…'))
-      await userEvent.type(screen.getByPlaceholderText('Something to say before they open it…'), 'Thinking of you every day.')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
-
-      expect(await screen.findByRole('button', { name: ctaCopy.editMessageEditLabel })).toBeInTheDocument()
     })
 
     it('opens a modal that saves the new message into the builder state', async () => {
@@ -887,8 +835,9 @@ describe('coming soon section', () => {
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
       await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
       await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.type(screen.getByPlaceholderText('Something to say before they open it…'), 'The original message.')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.editMessageEditLabel }))
+      await userEvent.type(screen.getByLabelText('Your message'), 'The original message.')
+      await userEvent.click(screen.getByRole('button', { name: ctaCopy.editMessageSave }))
 
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.editMessageEditLabel }))
       await userEvent.clear(screen.getByLabelText('Your message'))
@@ -959,25 +908,20 @@ describe('coming soon section', () => {
       expect(screen.queryByText('Add this to your account')).not.toBeInTheDocument()
     })
 
-    it('resumes straight into the unlocked editor after the auth redirect brings the sender back logged in', async () => {
-      // The entitlement gate now sits on the details screen (see CouponSetBuilder's
-      // handleContinueToEdit), so an auth interruption from there resumes into the editor
-      // itself, not straight into a save — the sender still taps Save/Send themselves.
+    it('opens the coupon editor on the template they picked once the auth redirect brings the sender back logged in', async () => {
+      // A logged-out visitor's pick is kept in the draft before they are sent to log in, so the
+      // return trip lands them in the editor — with no payment step in the way, since payment is asked at Send.
       const first = render(<CouponSetBuilder templates={[template()]} isLoggedIn={false} region="US" />)
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
-      await userEvent.type(screen.getByPlaceholderText('e.g. Alex'), 'Alex')
-      await userEvent.type(screen.getByPlaceholderText('e.g. Mom'), 'Mom')
-      await userEvent.click(screen.getByRole('button', { name: 'Personalise the coupons →' }))
       await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/login?next=%2Fcreate'))
       first.unmount()
 
-      // Simulate the full-page reload that follows the auth provider's redirect: a fresh
-      // mount, now logged in, with only localStorage (draft + pending-save-intent flag,
-      // no React state) carrying the sender's original intent forward.
+      // Simulate the full-page reload that follows the auth provider's redirect: a fresh mount, now
+      // logged in, with only localStorage (the draft) carrying the pick forward.
       render(<CouponSetBuilder templates={[template()]} isLoggedIn={true} region="US" />)
 
       expect(await screen.findByText('Save My Coupons')).toBeInTheDocument()
-      expect(checkTemplateEntitlementAction).toHaveBeenCalledWith('mothers_day')
+      expect(initiateSendCheckoutAction).not.toHaveBeenCalled()
     })
 
     it('does not auto-save on a plain later visit to /create that never involved the auth prompt', async () => {
@@ -1012,27 +956,27 @@ describe('coming soon section', () => {
 
     it('shows a start-fresh affordance when a mid-progress draft is resumed', () => {
       seedDraft()
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template()]} region="US" />)
 
       expect(screen.getByRole('button', { name: ctaCopy.resumedDraftStartFreshButton })).toBeInTheDocument()
     })
 
     it('does not show the affordance for a fresh session with no stored draft', () => {
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template()]} region="US" />)
 
       expect(screen.queryByRole('button', { name: ctaCopy.resumedDraftStartFreshButton })).not.toBeInTheDocument()
     })
 
     it('does not show the affordance for a draft still on the template-select screen', () => {
       seedDraft({ screen: 'select' })
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template()]} region="US" />)
 
       expect(screen.queryByRole('button', { name: ctaCopy.resumedDraftStartFreshButton })).not.toBeInTheDocument()
     })
 
     it('discards the draft and returns to template-select when "Start fresh" is clicked', async () => {
       seedDraft()
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template()]} region="US" />)
 
       await userEvent.click(screen.getByRole('button', { name: ctaCopy.resumedDraftStartFreshButton }))
 
@@ -1042,7 +986,7 @@ describe('coming soon section', () => {
 
     it('hides the affordance on dismiss without discarding the draft', async () => {
       seedDraft()
-      render(<CouponSetBuilder templates={[template()]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template()]} region="US" />)
 
       await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
 
@@ -1087,7 +1031,7 @@ describe('coming soon section', () => {
 
     it('warns before switching to a different template than the one in progress', async () => {
       seedInProgressDraft()
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" />)
 
       await userEvent.click(screen.getByText("Valentine's Love Passes"))
 
@@ -1098,7 +1042,7 @@ describe('coming soon section', () => {
 
     it('does not warn when re-selecting the template already in progress', async () => {
       seedInProgressDraft()
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" />)
 
       await userEvent.click(screen.getByText("Mom's Promise Tokens"))
 
@@ -1108,7 +1052,7 @@ describe('coming soon section', () => {
 
     it('"Go back to my coupons" cancels the switch and resumes straight into the customizer', async () => {
       seedInProgressDraft()
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" />)
       await userEvent.click(screen.getByText("Valentine's Love Passes"))
 
       await userEvent.click(
@@ -1122,13 +1066,13 @@ describe('coming soon section', () => {
 
     it('dismissing proceeds with the new template, discarding the in-progress customization', async () => {
       seedInProgressDraft()
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" />)
       await userEvent.click(screen.getByText("Valentine's Love Passes"))
 
       await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
 
       expect(screen.getByText(/Valentine's Love Passes/)).toBeInTheDocument()
-      expect(screen.getByText("Who's it for?")).toBeInTheDocument()
+      expect(screen.getByText('Save My Coupons')).toBeInTheDocument()
     })
   })
 
@@ -1163,16 +1107,16 @@ describe('coming soon section', () => {
       )
     }
 
-    it('jumps straight to the details form for a fresh session, skipping the template gallery entirely', async () => {
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" initialTemplateSlug="mothers_day" />)
+    it('jumps straight to the coupon editor for a fresh session, skipping the template gallery entirely', async () => {
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" initialTemplateSlug="mothers_day" />)
 
-      expect(await screen.findByText("Who's it for?")).toBeInTheDocument()
+      expect(await screen.findByText('Save My Coupons')).toBeInTheDocument()
       expect(screen.queryByText('Pick a template')).not.toBeInTheDocument()
     })
 
     it('labels the screen with the gift number when several identical units were purchased', async () => {
       render(
-        <CouponSetBuilder
+        <CouponSetBuilder isLoggedIn={true}
           templates={[template(), otherTemplate]}
           region="US"
           initialTemplateSlug="mothers_day"
@@ -1186,7 +1130,7 @@ describe('coming soon section', () => {
 
     it('shows no gift label for a single purchased unit even if a gift number is passed', async () => {
       render(
-        <CouponSetBuilder
+        <CouponSetBuilder isLoggedIn={true}
           templates={[template(), otherTemplate]}
           region="US"
           initialTemplateSlug="mothers_day"
@@ -1195,7 +1139,7 @@ describe('coming soon section', () => {
         />
       )
 
-      expect(await screen.findByText("Who's it for?")).toBeInTheDocument()
+      expect(await screen.findByText('Save My Coupons')).toBeInTheDocument()
       expect(screen.queryByText(/Gift 1 of/)).not.toBeInTheDocument()
     })
 
@@ -1204,7 +1148,7 @@ describe('coming soon section', () => {
       const draft = JSON.parse(window.localStorage.getItem(DRAFT_KEY) as string)
       window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, giftNumber: 1 }))
       render(
-        <CouponSetBuilder
+        <CouponSetBuilder isLoggedIn={true}
           templates={[template(), otherTemplate]}
           region="US"
           initialTemplateSlug="mothers_day"
@@ -1220,14 +1164,14 @@ describe('coming soon section', () => {
     // Regression: ISSUE-001 — Personalize on a purchased gesture landed on the plain /create gallery
     // Found by /qa on 2026-11-25
     it('opens the gesture flow when the slug is a single-use gesture, not a bundle template', async () => {
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" initialTemplateSlug="relief" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" initialTemplateSlug="relief" />)
 
       expect(await screen.findByText("Who's it for?")).toBeInTheDocument()
       expect(screen.queryByText('Pick a template')).not.toBeInTheDocument()
     })
 
     it('does nothing and stays on the gallery when the slug does not match any real template', async () => {
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" initialTemplateSlug="not-a-real-slug" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" initialTemplateSlug="not-a-real-slug" />)
 
       expect(await screen.findByText('Pick a template')).toBeInTheDocument()
       expect(screen.queryByText("Who's it for?")).not.toBeInTheDocument()
@@ -1235,7 +1179,7 @@ describe('coming soon section', () => {
 
     it('resumes straight into the unlocked editor when deep-linking into the same template already in progress', async () => {
       seedInProgressDraft()
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" initialTemplateSlug="mothers_day" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" initialTemplateSlug="mothers_day" />)
 
       expect(await screen.findByText('Save My Coupons')).toBeInTheDocument()
       expect(screen.getByText('A Custom Title')).toBeInTheDocument()
@@ -1255,7 +1199,7 @@ describe('coming soon section', () => {
 
     it('shows the template-switch warning instead of silently discarding unrelated in-progress work', async () => {
       seedInProgressDraft()
-      render(<CouponSetBuilder templates={[template(), otherTemplate]} region="US" initialTemplateSlug="valentines" />)
+      render(<CouponSetBuilder isLoggedIn={true} templates={[template(), otherTemplate]} region="US" initialTemplateSlug="valentines" />)
 
       expect(await screen.findByText(ctaCopy.templateSwitchWarningHeading)).toBeInTheDocument()
       expect(screen.getByText(ctaCopy.templateSwitchWarningBody("Mom's Promise Tokens"))).toBeInTheDocument()

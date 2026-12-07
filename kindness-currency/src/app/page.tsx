@@ -52,7 +52,7 @@ export default async function HomePage() {
         initialTint={templateVisuals[(heroTemplates[0]?.slug ?? 'mothers_day') as TemplateSlug].accent}
         className="kc-hero-wash relative overflow-hidden px-5.5 pt-3.5 pb-6.5"
       >
-        <div aria-hidden="true" className="relative mb-3.5 flex h-[270px] items-center overflow-hidden">
+        <div className="relative mb-3.5 flex h-[270px] items-center overflow-hidden">
           <div className="kc-marquee-track flex w-max items-center gap-6">
             {marqueeItems.map((template, i) => {
               const visuals = templateVisuals[template.slug as TemplateSlug]
@@ -60,11 +60,19 @@ export default async function HomePage() {
               const coupon =
                 template.template_coupons.find((c) => c.service_title === featuredTitle) ?? template.template_coupons[0]
               if (!coupon) return null
+              // The second pass only exists to make the scroll loop seamless: the same links again, hidden from
+              // screen readers and the tab order so nobody meets each one twice.
+              const isLoopCopy = i >= heroTemplates.length
               return (
-                <div
+                <Link
                   key={`${template.id}-${i}`}
+                  href={`/create?template=${template.slug}`}
+                  aria-label={template.name}
+                  aria-hidden={isLoopCopy || undefined}
+                  tabIndex={isLoopCopy ? -1 : undefined}
                   data-hero-accent={visuals.accent}
-                  className="shrink-0"
+                  // The transform sits on the link itself so its clickable area is the visible, shrunken coupon, not the full-size box behind it.
+                  className="block shrink-0 rounded-[26px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C2185B]"
                   style={{ transform: 'scale(0.62)' }}
                 >
                   <CouponCardHero
@@ -78,7 +86,7 @@ export default async function HomePage() {
                     expiresAt={null}
                     status="sent"
                   />
-                </div>
+                </Link>
               )
             })}
           </div>
