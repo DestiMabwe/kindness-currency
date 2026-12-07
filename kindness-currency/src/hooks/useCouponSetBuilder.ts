@@ -3,7 +3,7 @@ import type { TemplateWithCoupons } from '@/lib/templateRepository'
 import type { FontChoice, BackgroundEffect, SaveCouponSetInput } from '@/schemas/couponSchema'
 import type { TemplateSlug } from '@/constants/designTokens'
 
-export type BuilderScreen = 'select' | 'details' | 'edit' | 'giftReady'
+export type BuilderScreen = 'select' | 'edit' | 'giftReady'
 
 export type BuilderCoupon = {
   id: string
@@ -35,14 +35,6 @@ export type BuilderState = {
   senderMessage: string
   coupons: BuilderCoupon[]
   savedResult: SavedResult | null
-  /**
-   * The template id the sender has actually cleared CouponSetBuilder's entitlement gate for —
-   * set only by startEditing, which is only ever called once that gate passes (see
-   * CouponSetBuilder's unlockEditorIfEntitled). Distinct from namesFilled below: without this,
-   * re-selecting the in-progress template after backing out of an unpaid gate attempt (form
-   * filled, gate never cleared) would fast-path straight back into the editor for free.
-   */
-  editorUnlockedTemplateId: string | null
   /** The age-restricted template id the sender confirmed 18+ for via AgeGate — sent as age_confirmed on save. */
   ageConfirmedTemplateId: string | null
   /**
@@ -65,7 +57,6 @@ const initialState: BuilderState = {
   senderMessage: '',
   coupons: [],
   savedResult: null,
-  editorUnlockedTemplateId: null,
   ageConfirmedTemplateId: null,
   giftNumber: null,
 }
@@ -90,7 +81,10 @@ function loadDraft(): BuilderState | null {
     if (!raw) return null
     // Merge onto initialState so a draft saved before a field existed (e.g.
     // senderMessage) still rehydrates with a valid default instead of undefined.
-    return { ...initialState, ...JSON.parse(raw) } as BuilderState
+    const saved = JSON.parse(raw) as Omit<BuilderState, 'screen'> & { screen: BuilderScreen | 'details' }
+    // The names/message/expiry form used to be its own 'details' screen before the editor; it now lives
+    // inside the editor, so a draft saved on that screen resumes there.
+    return { ...initialState, ...saved, screen: saved.screen === 'details' ? 'edit' : saved.screen }
   } catch {
     return null
   }
@@ -144,12 +138,6 @@ export function useCouponSetBuilder(templates: TemplateWithCoupons[], defaultSen
         // wiping it back to template defaults — only a genuinely different template
         // should regenerate fresh coupons.
         const isSameTemplate = s.selectedTemplateId === template.id
-        // "In progress" for skip-the-form purposes requires both the form being already
-        // completed AND the entitlement gate already cleared for this exact template — matching
-        // startEditing's own bar of "there's real, paid-for customizing to resume" rather than
-        // just "the names happen to be filled in already".
-        const namesFilled = Boolean(s.senderName.trim() && s.recipientName.trim())
-        const editorAlreadyUnlocked = isSameTemplate && s.editorUnlockedTemplateId === template.id
         return {
           ...s,
           selectedTemplateId: template.id,
@@ -160,10 +148,9 @@ export function useCouponSetBuilder(templates: TemplateWithCoupons[], defaultSen
           // on the message field instead of being auto-filled, matching the single-use gesture
           // flow's messageStarter pattern.
           senderMessage: isSameTemplate ? s.senderMessage : '',
-          editorUnlockedTemplateId: isSameTemplate ? s.editorUnlockedTemplateId : null,
           // One draft at a time: resuming the in-progress template keeps the gift it was started as.
           giftNumber: isSameTemplate ? s.giftNumber : (giftNumber ?? null),
-          screen: editorAlreadyUnlocked && namesFilled ? 'edit' : 'details',
+          screen: 'edit',
         }
       })
     },
@@ -173,18 +160,11 @@ export function useCouponSetBuilder(templates: TemplateWithCoupons[], defaultSen
   const confirmAge = useCallback((templateId: string) => setState((s) => ({ ...s, ageConfirmedTemplateId: templateId })), [])
 
   const backToSelect = useCallback(() => setState((s) => ({ ...s, screen: 'select' })), [])
-  const backToDetails = useCallback(() => setState((s) => ({ ...s, screen: 'details' })), [])
 
   const setSenderName = useCallback((senderName: string) => setState((s) => ({ ...s, senderName })), [])
   const setRecipientName = useCallback((recipientName: string) => setState((s) => ({ ...s, recipientName })), [])
   const setExpiryDate = useCallback((expiryDate: string) => setState((s) => ({ ...s, expiryDate })), [])
   const setSenderMessage = useCallback((senderMessage: string) => setState((s) => ({ ...s, senderMessage })), [])
-
-  const startEditing = useCallback(() => {
-    if (!state.senderName.trim() || !state.recipientName.trim()) return false
-    setState((s) => ({ ...s, screen: 'edit', editorUnlockedTemplateId: s.selectedTemplateId }))
-    return true
-  }, [state.senderName, state.recipientName])
 
   const patchCoupon = useCallback((id: string, patch: Partial<BuilderCoupon>) => {
     setState((s) => ({ ...s, coupons: s.coupons.map((c) => (c.id === id ? { ...c, ...patch } : c)) }))
@@ -233,12 +213,10 @@ export function useCouponSetBuilder(templates: TemplateWithCoupons[], defaultSen
     loadTemplate,
     confirmAge,
     backToSelect,
-    backToDetails,
     setSenderName,
     setRecipientName,
     setExpiryDate,
     setSenderMessage,
-    startEditing,
     patchCoupon,
     patchAllCoupons,
     toSavePayload,

@@ -24,10 +24,11 @@ export const ctaCopy = {
   howYouCreateStepSend: 'Send',
   howYouCreatePersonalizeBody: 'Edit every title, tweak the message, and pick the colors. Make all 8 coupons your own.',
   howYouCreateDetailsStepLabel: "Step 2 · Who's it for?",
-  howYouCreateEditStepLabel: 'Step 3 · Personalize each coupon',
+  howYouCreateEditStepLabel: 'Step 2 · Personalize each coupon',
   howYouCreateNext: 'Next →',
   howYouCreateBack: '← Back',
   howYouCreateDone: 'Done',
+  couponBookMoreInside: (count: number) => `+ ${count} more inside`,
   howYouCreateSenderName: 'Your Name',
   howYouCreateRecipientBanner: 'This is what your loved one sees',
   authModalHeading: 'Almost there: save your coupons',
@@ -66,6 +67,26 @@ export const ctaCopy = {
   giftReadyRedeemInstruction: "Share the link via WhatsApp. When they're ready to redeem, they'll give you a PIN to confirm.",
   giftReadyShareMessage: (recipientName: string, senderName: string, shareLink: string) =>
     `${recipientName}, ${senderName} made you something special on Kindness Currency\n\nOpen it here:\n${shareLink}`,
+  giftReadyNextHeading: 'What happens next',
+  giftReadyNextSubheading: (recipientName: string) => `Walk ${recipientName} through it. It only takes three steps.`,
+  // Written so the sender can read each step out to the recipient: the exact buttons they will see, and what to say.
+  giftReadyNextSteps: (recipientName: string) => [
+    {
+      title: 'Send the link',
+      body: `Share it with ${recipientName} on WhatsApp. They don't need an app or an account.`,
+      say: `Tell ${recipientName}: “Open the link and look through your coupons.”`,
+    },
+    {
+      title: 'They redeem when ready',
+      body: `When ${recipientName} wants one, they tap “Redeem This ♥”, then “Generate Redemption PIN”. A 4-digit PIN appears and works for 5 minutes.`,
+      say: `Tell ${recipientName}: “Send me the PIN as soon as you see it. If it runs out, tap Generate a New PIN.”`,
+    },
+    {
+      title: 'You enter their PIN',
+      body: 'Open My Account, go to Sent, pick this gift and tap “Enter their PIN”. The coupon is marked redeemed, and then you keep your promise.',
+      say: null,
+    },
+  ],
   giftReadyStartOver: 'Spot another template? Start a new coupon set →',
   templatesSubheading: 'Customize the perfect coupons. Start free.',
   comingSoonHeading: 'Coming Soon',

@@ -147,6 +147,11 @@ body {
   .kc-marquee-track {
     animation: kc-marquee 20s linear infinite;
   }
+  /* A moving target is hard to tap: hold still while someone is pointing at, or tabbed into, the coupons. */
+  .kc-marquee-track:hover,
+  .kc-marquee-track:focus-within {
+    animation-play-state: paused;
+  }
 }
 
 /* "How it works" phone demo: four 4s scenes on a 16s loop. Without motion, scene 1 stays visible. */
@@ -173,7 +178,27 @@ body {
   50% { transform: scale(1.03); }
 }
 
+/* "What happens next" phone demo on the gift-ready screen: three 4s scenes on a 12s loop. Without motion, scene 1 stays visible. */
+.kc-next-scene {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.kc-next-scene[data-scene='1'] {
+  opacity: 1;
+}
+@keyframes kc-next-scene {
+  0% { opacity: 0; transform: translateY(8px); }
+  5%, 30% { opacity: 1; transform: none; }
+  35%, 100% { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .kc-next-scene {
+    animation: kc-next-scene 12s infinite both;
+  }
+  .kc-next-scene[data-scene='2'] { animation-delay: 4s; }
+  .kc-next-scene[data-scene='3'] { animation-delay: 8s; }
   .kc-demo-scene {
     animation: kc-demo-scene 16s infinite both;
   }
