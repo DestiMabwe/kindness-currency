@@ -19,7 +19,12 @@ export type VerifyTransactionResult =
   | { success: true; status: 'success' | 'failed' | 'abandoned'; reference: string; amountCents: number; currency: string }
   | { success: false; error: string }
 
-export type CreateRefundParams = { transactionReference: string; amountCents: number }
+export type CreateRefundParams = {
+  transactionReference: string
+  amountCents: number
+  /** Shown only to the merchant in the Paystack dashboard. Never sent as the customer-facing note. */
+  merchantNote?: string
+}
 
 /** Paystack accepts a refund asynchronously: `status` here is only its acknowledgement. The final
  * outcome arrives later as a refund.processed / refund.failed webhook. */
@@ -40,13 +45,18 @@ export function createPaystackClient(secretKey: string): PaystackClient {
   }
 
   return {
-    async createRefund({ transactionReference, amountCents }) {
+    async createRefund({ transactionReference, amountCents, merchantNote }) {
       try {
         const res = await fetch(`${PAYSTACK_BASE_URL}/refund`, {
           method: 'POST',
           headers,
           // Paystack only ever settles this merchant account in ZAR, so a refund is always in ZAR.
-          body: JSON.stringify({ transaction: transactionReference, amount: amountCents, currency: 'ZAR' }),
+          body: JSON.stringify({
+            transaction: transactionReference,
+            amount: amountCents,
+            currency: 'ZAR',
+            ...(merchantNote ? { merchant_note: merchantNote } : {}),
+          }),
         })
         const body = (await res.json().catch(() => null)) as {
           status?: boolean

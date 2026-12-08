@@ -41,7 +41,11 @@ describe('runExpiryJob', () => {
       paidCents: 10000,
     })
     expect(repo.setRefundAmount).toHaveBeenCalledWith('set-1', 8000)
-    expect(paystack.createRefund).toHaveBeenCalledWith({ transactionReference: 'kc_ref_1', amountCents: 8000 })
+    expect(paystack.createRefund).toHaveBeenCalledWith({
+      transactionReference: 'kc_ref_1',
+      amountCents: 8000,
+      merchantNote: 'Kindness Currency gift set-1',
+    })
     expect(repo.markRefundSent).toHaveBeenCalledWith('set-1', '3018')
     expect(result).toMatchObject({ claimed: 1, refundsSent: 1, refundsFailed: 0 })
   })
@@ -53,7 +57,11 @@ describe('runExpiryJob', () => {
 
     await runExpiryJob(deps, NOW)
 
-    expect(paystack.createRefund).toHaveBeenCalledWith({ transactionReference: 'kc_ref_1', amountCents: 5000 })
+    expect(paystack.createRefund).toHaveBeenCalledWith({
+      transactionReference: 'kc_ref_1',
+      amountCents: 5000,
+      merchantNote: 'Kindness Currency gift set-1',
+    })
   })
 
   it('leaves a set alone when nothing was paid for it or its order is unknown', async () => {
@@ -118,7 +126,11 @@ describe('runExpiryJob', () => {
 
     const result = await runExpiryJob(deps, NOW)
 
-    expect(paystack.createRefund).toHaveBeenCalledWith({ transactionReference: 'kc_ref_9', amountCents: 4000 })
+    expect(paystack.createRefund).toHaveBeenCalledWith({
+      transactionReference: 'kc_ref_9',
+      amountCents: 4000,
+      merchantNote: 'Kindness Currency gift crashed',
+    })
     expect(result).toMatchObject({ refundsSent: 1 })
   })
 })
