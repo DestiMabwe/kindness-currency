@@ -58,7 +58,8 @@ export async function runExpiryJob(deps: ExpiryJobDeps, now: Date): Promise<Expi
     await deps.repo.setRefundAmount(setId, amountCents)
     if (!(await deps.repo.markRefundAttempted(setId))) return
 
-    const refund = await deps.paystack.createRefund({ transactionReference, amountCents })
+    // The merchant note ties every refund in the Paystack dashboard back to its gift.
+    const refund = await deps.paystack.createRefund({ transactionReference, amountCents, merchantNote: `Kindness Currency gift ${setId}` })
     if (refund.success) {
       await deps.repo.markRefundSent(setId, refund.refundId)
       result.refundsSent++
