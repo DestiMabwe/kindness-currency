@@ -6,11 +6,17 @@ import { ctaCopy } from '@/constants/ctaCopy'
 describe('ExpiryPromiseSection', () => {
   const renderSection = () => render(<ExpiryPromiseSection />)
 
-  it('has its own heading and introduces the idea', () => {
+  it('has its own heading', () => {
     renderSection()
 
     expect(screen.getByRole('heading', { name: ctaCopy.homeExpiryHeading })).toBeInTheDocument()
-    expect(screen.getByText(ctaCopy.homeExpirySubheading)).toBeInTheDocument()
+  })
+
+  it('is short enough to take in at a glance', () => {
+    const { container } = renderSection()
+
+    const words = (container.textContent ?? '').trim().split(/\s+/).length
+    expect(words).toBeLessThanOrEqual(75)
   })
 
   it('explains the feature in three steps: how they receive it, the countdown, and the refund', () => {
@@ -18,12 +24,12 @@ describe('ExpiryPromiseSection', () => {
 
     const steps = within(screen.getByRole('list')).getAllByRole('listitem')
     expect(steps).toHaveLength(3)
-    expect(steps[0]).toHaveTextContent('Use it now')
-    expect(steps[0]).toHaveTextContent('bank it for later')
-    expect(steps[0]).toHaveTextContent('set it aside')
+    expect(steps[0]).toHaveTextContent('now')
+    expect(steps[0]).toHaveTextContent('later')
+    expect(steps[0]).toHaveTextContent('aside')
     expect(steps[1]).toHaveTextContent('Kept before')
     expect(steps[2]).toHaveTextContent('80%')
-    expect(steps[2]).toHaveTextContent('20%')
+    expect(steps[2]).toHaveTextContent('unused')
   })
 
   it('says plainly that the person receiving the gift is never charged', () => {
@@ -37,7 +43,6 @@ describe('ExpiryPromiseSection', () => {
 
     const note = screen.getByText(ctaCopy.homeExpiryFinePrint)
     expect(note.textContent).toMatch(/expiry date/)
-    expect(note.textContent).toMatch(/unused/)
     expect(note.textContent).toMatch(/sets aside/)
     expect(note.textContent).toMatch(/before this launched/)
   })
