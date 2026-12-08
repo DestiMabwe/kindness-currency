@@ -31,6 +31,28 @@ body {
   background-color: color-mix(in srgb, var(--hero-tint, #c2185b) 14%, #fff8f0);
 }
 
+/* Dusk ombre for the bottom of the home page. The expiry section fades from the Valentine's blush
+   into cream, the slogan sits in that cream, and the footer fades from cream into a warm peach.
+   Every seam meets on cream (#fff8f0), so the three read as one continuous wash. The footer is
+   shared by every page, so its top edge stays cream to meet whatever sits above it. */
+.kc-dusk-down {
+  background-image: linear-gradient(
+    to bottom,
+    #fbdce6 0%,
+    color-mix(in srgb, #fbdce6 45%, #fff8f0) 45%,
+    #fff8f0 100%
+  );
+}
+
+.kc-dusk-up {
+  background-image: linear-gradient(
+    to bottom,
+    #fff8f0 0%,
+    color-mix(in srgb, #ffeac9 35%, #fff8f0) 55%,
+    color-mix(in srgb, #ffeac9 70%, #fff8f0) 100%
+  );
+}
+
 /* Auto-playing motion only runs when the visitor hasn't asked for less of it (WCAG 2.2.2). */
 @media (prefers-reduced-motion: no-preference) {
   .kc-hero-wash {
