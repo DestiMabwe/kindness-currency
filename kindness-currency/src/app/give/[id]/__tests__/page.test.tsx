@@ -168,6 +168,7 @@ describe('GivePage receiver choices and countdown', () => {
   }
 
   it('shows neither the choice panel nor a countdown while the feature is off', async () => {
+    Object.assign(flags, { expiryPledge: false })
     await give({ expiry_date: '2099-12-31' })
 
     expect(screen.queryByTestId('choice-panel')).not.toBeInTheDocument()

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { flags } from '@/lib/flags'
 import { createOrderRepository, groupUnconsumedInstances } from '../orderRepository'
 
@@ -80,6 +80,11 @@ describe('OrderRepository', () => {
   })
 
   describe('grantPurchasedInstances', () => {
+    // These cases are about the plain grant; the paid-share stamping has its own describe below.
+    beforeEach(() => {
+      Object.assign(flags, { expiryPledge: false })
+    })
+
     it('resolves each cart line slug to a template_id and inserts one row per unit', async () => {
       const templatesEq = vi.fn().mockReturnThis()
       const templatesIn = vi.fn().mockResolvedValue({
