@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CouponStatus, FontChoice, BackgroundEffect, ReminderFrequency } from '@/schemas/couponSchema'
+import type { CouponStatus, FontChoice, BackgroundEffect, ReminderFrequency, RecipientChoice } from '@/schemas/couponSchema'
+import { flags } from '@/lib/flags'
 
 export type GiveCoupon = {
   id: string
@@ -28,6 +29,9 @@ export type GiveCouponSet = {
   sender_message: string | null
   opened_at: string | null
   reminder_frequency: ReminderFrequency | null
+  /** Whole-set choice: use now, banked, or declined; null until the recipient chooses. Needs flags.expiryPledge. */
+  recipient_choice: RecipientChoice | null
+  banked_reminder_at: string | null
   coupons: GiveCoupon[]
 }
 
@@ -40,6 +44,8 @@ type CouponSetRow = {
   sender_message: string | null
   opened_at: string | null
   reminder_frequency: ReminderFrequency | null
+  recipient_choice?: RecipientChoice | null
+  banked_reminder_at?: string | null
   templates: { slug: string; is_age_restricted: boolean } | { slug: string; is_age_restricted: boolean }[] | null
   coupons: GiveCoupon[]
 }
@@ -62,11 +68,11 @@ export function createGiveRepository(supabase: SupabaseClient) {
      * enforces that no PIN hash ever leaves the database.
      */
     async getCouponSetForRecipient(id: string): Promise<GiveCouponSet | null> {
-      const { data, error } = await supabase
-        .from('coupon_sets')
-        .select(
-          'id, sender_name, recipient_name, expiry_date, recipient_user_id, sender_message, opened_at, reminder_frequency, templates(slug, is_age_restricted), coupons(id, sort_order, service_title, micro_copy, fine_print, font_choice, background_color, background_effect, status)'
-        )
+      // A plain string (not a literal union) so the client doesn't try to type-parse the conditional.
+      const columns: string = flags.expiryPledge
+        ? 'id, sender_name, recipient_name, expiry_date, recipient_user_id, sender_message, opened_at, reminder_frequency, recipient_choice, banked_reminder_at, templates(slug, is_age_restricted), coupons(id, sort_order, service_title, micro_copy, fine_print, font_choice, background_color, background_effect, status)'
+        : 'id, sender_name, recipient_name, expiry_date, recipient_user_id, sender_message, opened_at, reminder_frequency, templates(slug, is_age_restricted), coupons(id, sort_order, service_title, micro_copy, fine_print, font_choice, background_color, background_effect, status)'
+      const { data, error } = await supabase.from('coupon_sets').select(columns)
         .eq('id', id)
         .single<CouponSetRow>()
 
@@ -88,6 +94,8 @@ export function createGiveRepository(supabase: SupabaseClient) {
         sender_message: data.sender_message,
         opened_at: data.opened_at,
         reminder_frequency: data.reminder_frequency,
+        recipient_choice: data.recipient_choice ?? null,
+        banked_reminder_at: data.banked_reminder_at ?? null,
         template_slug: template.slug,
         is_age_restricted: template.is_age_restricted,
         coupons: [...data.coupons].sort((a, b) => a.sort_order - b.sort_order),

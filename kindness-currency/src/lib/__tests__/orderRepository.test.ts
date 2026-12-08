@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { flags } from '@/lib/flags'
 import { createOrderRepository, groupUnconsumedInstances } from '../orderRepository'
 
 describe('OrderRepository', () => {
@@ -186,4 +187,95 @@ describe('OrderRepository.redeemDiscountForOrder', () => {
     expect(await repo.redeemDiscountForOrder('order-1', false)).toEqual({ success: true })
     expect(rpc).toHaveBeenCalledWith('redeem_discount_for_order', { p_order_id: 'order-1', p_strict: false })
   })
+
+  describe('with the expiry pledge feature on', () => {
+    afterEach(() => {
+      Object.assign(flags, { expiryPledge: false })
+    })
+
+    it('records the buyer region on the order', async () => {
+      Object.assign(flags, { expiryPledge: true })
+      const single = vi.fn().mockResolvedValue({ data: { id: 'order-1' }, error: null })
+      const insert = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ single }) })
+      const repo = createOrderRepository({ from: vi.fn().mockReturnValue({ insert }) } as never)
+
+      await repo.createPendingOrder({
+        userId: 'u',
+        email: 'a@b.c',
+        amountCents: 299,
+        currency: 'ZAR',
+        reference: 'kc_1',
+        cartSnapshot: [{ slug: 'mothers_day', qty: 1 }],
+        region: 'UK',
+      })
+
+      expect(insert).toHaveBeenCalledWith(expect.objectContaining({ region: 'UK' }))
+    })
+
+    it('never sends the region column while the feature is off, so checkout cannot depend on the migration', async () => {
+      const single = vi.fn().mockResolvedValue({ data: { id: 'order-1' }, error: null })
+      const insert = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ single }) })
+      const repo = createOrderRepository({ from: vi.fn().mockReturnValue({ insert }) } as never)
+
+      await repo.createPendingOrder({
+        userId: 'u',
+        email: 'a@b.c',
+        amountCents: 299,
+        currency: 'ZAR',
+        reference: 'kc_1',
+        cartSnapshot: [{ slug: 'mothers_day', qty: 1 }],
+        region: 'UK',
+      })
+
+      expect(insert.mock.calls[0][0]).not.toHaveProperty('region')
+    })
+
+    it('stamps each purchased set with its share of what the order really charged', async () => {
+      Object.assign(flags, { expiryPledge: true })
+      const templatesIn = vi.fn().mockResolvedValue({
+        data: [
+          { id: 'tpl-1', slug: 'mothers_day' },
+          { id: 'tpl-2', slug: 'valentines' },
+        ],
+        error: null,
+      })
+      const orderSingle = vi.fn().mockResolvedValue({ data: { amount_cents: 10000, region: 'US' }, error: null })
+      const instancesInsert = vi.fn().mockResolvedValue({ error: null })
+      const from = vi.fn((table: string) => {
+        if (table === 'templates') return { select: vi.fn().mockReturnValue({ in: templatesIn }) }
+        if (table === 'orders') return { select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ single: orderSingle }) }) }
+        return { insert: instancesInsert }
+      })
+      const repo = createOrderRepository({ from } as never)
+
+      await repo.grantPurchasedInstances('order-1', 'user-1', [
+        { slug: 'mothers_day', qty: 1 },
+        { slug: 'valentines', qty: 1 },
+      ])
+
+      const rows = instancesInsert.mock.calls[0][0] as { template_id: string; paid_cents: number }[]
+      const paid = rows.map((r) => r.paid_cents)
+      expect(paid.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(10000)
+      // The dearer template (Valentine's, tier 2) is allocated more than the everyday one.
+      expect(rows.find((r) => r.template_id === 'tpl-2')!.paid_cents).toBeGreaterThan(rows.find((r) => r.template_id === 'tpl-1')!.paid_cents)
+    })
+
+    it('stamps nothing for an order with no recorded region, so old orders can never be refunded by a guess', async () => {
+      Object.assign(flags, { expiryPledge: true })
+      const templatesIn = vi.fn().mockResolvedValue({ data: [{ id: 'tpl-1', slug: 'mothers_day' }], error: null })
+      const orderSingle = vi.fn().mockResolvedValue({ data: { amount_cents: 10000, region: null }, error: null })
+      const instancesInsert = vi.fn().mockResolvedValue({ error: null })
+      const from = vi.fn((table: string) => {
+        if (table === 'templates') return { select: vi.fn().mockReturnValue({ in: templatesIn }) }
+        if (table === 'orders') return { select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ single: orderSingle }) }) }
+        return { insert: instancesInsert }
+      })
+      const repo = createOrderRepository({ from } as never)
+
+      await repo.grantPurchasedInstances('order-1', 'user-1', [{ slug: 'mothers_day', qty: 1 }])
+
+      expect(instancesInsert.mock.calls[0][0][0]).not.toHaveProperty('paid_cents')
+    })
+  })
 })
+

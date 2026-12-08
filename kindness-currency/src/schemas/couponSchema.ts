@@ -2,7 +2,11 @@ import { z } from 'zod'
 
 // Status enums
 export const CouponSetStatusSchema = z.enum(['draft', 'sent', 'viewed'])
-export const CouponStatusSchema = z.enum(['sent', 'viewed', 'redeemed'])
+// 'viewed' is the stored name for "opened". 'declined' and 'expired_pledged' are set for a whole set at
+// once (see recipient_choose_set / claim_expired_set); the recipient's use-now / bank choice lives on the set.
+export const CouponStatusSchema = z.enum(['sent', 'viewed', 'redeemed', 'declined', 'expired_pledged'])
+export const RecipientChoiceSchema = z.enum(['active', 'banked', 'declined'])
+export const RefundStatusSchema = z.enum(['pending', 'refunded', 'failed'])
 
 // Stable UI enums
 export const FontChoiceSchema = z.enum(['playfair', 'dm-sans'])
@@ -49,6 +53,13 @@ export const GeneratePinInputSchema = z.object({
   couponId: z.string().uuid(),
 })
 
+// The recipient's choice for the whole set. Banking must carry the reminder slot (a UTC instant).
+export const RecipientChoiceInputSchema = z.discriminatedUnion('choice', [
+  z.object({ setId: z.string().uuid(), choice: z.literal('active') }),
+  z.object({ setId: z.string().uuid(), choice: z.literal('declined') }),
+  z.object({ setId: z.string().uuid(), choice: z.literal('banked'), remindAt: z.string().datetime() }),
+])
+
 // Sender enters the PIN the recipient gave them — RedemptionEngine parses every payload through
 // this before touching the database
 export const RedeemCouponInputSchema = z.object({
@@ -72,6 +83,9 @@ export const SaveCouponSetInputSchema = CouponSetMutationSchema.extend({
 // Derived types — never write parallel interfaces
 export type CouponSetStatus = z.infer<typeof CouponSetStatusSchema>
 export type CouponStatus = z.infer<typeof CouponStatusSchema>
+export type RecipientChoice = z.infer<typeof RecipientChoiceSchema>
+export type RefundStatus = z.infer<typeof RefundStatusSchema>
+export type RecipientChoiceInput = z.infer<typeof RecipientChoiceInputSchema>
 export type FontChoice = z.infer<typeof FontChoiceSchema>
 export type BackgroundEffect = z.infer<typeof BackgroundEffectSchema>
 export type CouponSetMutation = z.infer<typeof CouponSetMutationSchema>

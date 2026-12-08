@@ -12,7 +12,7 @@ export type GiftTrackingDetailProps = {
   detail: GiftTrackingDetailData
 }
 
-type GiftStatus = 'sent' | 'seen' | 'redeemed'
+type GiftStatus = 'sent' | 'seen' | 'redeemed' | 'declined' | 'expired'
 
 function redeemedCount(coupons: { status: string }[]): number {
   return coupons.filter((c) => c.status === 'redeemed').length
@@ -21,6 +21,8 @@ function redeemedCount(coupons: { status: string }[]): number {
 /** Sent → Seen → Redeemed, same three-state logic as the Profile list badge. */
 function statusFor(detail: GiftTrackingDetailData): GiftStatus {
   if (redeemedCount(detail.coupons) > 0) return 'redeemed'
+  if (detail.coupons.some((c) => c.status === 'declined')) return 'declined'
+  if (detail.coupons.some((c) => c.status === 'expired_pledged')) return 'expired'
   if (detail.openedAt) return 'seen'
   return 'sent'
 }
@@ -41,6 +43,8 @@ const STATUS_HEADLINE: Record<GiftStatus, (name: string) => string> = {
   sent: ctaCopy.giftTrackingStatusSent,
   seen: ctaCopy.giftTrackingStatusSeen,
   redeemed: ctaCopy.giftTrackingStatusRedeemed,
+  declined: ctaCopy.giftTrackingStatusDeclined,
+  expired: ctaCopy.giftTrackingStatusExpired,
 }
 
 export function GiftTrackingDetail({ detail: initialDetail }: GiftTrackingDetailProps) {
@@ -146,6 +150,14 @@ export function GiftTrackingDetail({ detail: initialDetail }: GiftTrackingDetail
         <div className="mt-2.5 grid grid-cols-2 gap-2.5">
           {detail.coupons.map((coupon) => {
             const isRedeemed = coupon.status === 'redeemed'
+            // Only a coupon that can still be redeemed offers a PIN entry.
+            const isOpen = coupon.status === 'sent' || coupon.status === 'viewed'
+            const pendingLabel =
+              coupon.status === 'declined'
+                ? ctaCopy.giftTrackingCouponDeclined
+                : coupon.status === 'expired_pledged'
+                  ? ctaCopy.giftTrackingCouponExpired
+                  : ctaCopy.giftTrackingCouponPending
             return (
               <div key={coupon.id} className="flex items-center gap-2 rounded-xl border border-[#1A1A2E]/8 bg-white p-2.5">
                 <span
@@ -156,9 +168,9 @@ export function GiftTrackingDetail({ detail: initialDetail }: GiftTrackingDetail
                 <div>
                   <div className="text-[12.5px] font-semibold text-[#1A1A2E]">{coupon.service_title}</div>
                   <div className="text-[11px] text-[#2C2C2C] opacity-60">
-                    {isRedeemed ? ctaCopy.giftTrackingCouponRedeemed : ctaCopy.giftTrackingCouponPending}
+                    {isRedeemed ? ctaCopy.giftTrackingCouponRedeemed : pendingLabel}
                   </div>
-                  {!isRedeemed && (
+                  {isOpen && (
                     <button
                       type="button"
                       onClick={() => setEnteringPinForId(coupon.id)}

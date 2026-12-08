@@ -19,7 +19,16 @@ export type VerifyTransactionResult =
   | { success: true; status: 'success' | 'failed' | 'abandoned'; reference: string; amountCents: number; currency: string }
   | { success: false; error: string }
 
+export type CreateRefundParams = { transactionReference: string; amountCents: number }
+
+/** Paystack accepts a refund asynchronously: `status` here is only its acknowledgement. The final
+ * outcome arrives later as a refund.processed / refund.failed webhook. */
+export type CreateRefundResult =
+  | { success: true; refundId: string; status: string }
+  | { success: false; error: string }
+
 export type PaystackClient = {
+  createRefund(params: CreateRefundParams): Promise<CreateRefundResult>
   initializeTransaction(params: InitializeTransactionParams): Promise<InitializeTransactionResult>
   verifyTransaction(reference: string): Promise<VerifyTransactionResult>
 }
@@ -31,6 +40,29 @@ export function createPaystackClient(secretKey: string): PaystackClient {
   }
 
   return {
+    async createRefund({ transactionReference, amountCents }) {
+      try {
+        const res = await fetch(`${PAYSTACK_BASE_URL}/refund`, {
+          method: 'POST',
+          headers,
+          // Paystack only ever settles this merchant account in ZAR, so a refund is always in ZAR.
+          body: JSON.stringify({ transaction: transactionReference, amount: amountCents, currency: 'ZAR' }),
+        })
+        const body = (await res.json().catch(() => null)) as {
+          status?: boolean
+          message?: string
+          data?: { id?: number | string; status?: string }
+        } | null
+
+        if (!res.ok || !body?.status || body.data?.id === undefined) {
+          return { success: false, error: body?.message ?? 'Paystack refund failed' }
+        }
+        return { success: true, refundId: String(body.data.id), status: body.data.status ?? 'pending' }
+      } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Paystack refund failed' }
+      }
+    },
+
     async initializeTransaction({ email, amountCents, currency, reference, callbackUrl }) {
       const res = await fetch(`${PAYSTACK_BASE_URL}/transaction/initialize`, {
         method: 'POST',

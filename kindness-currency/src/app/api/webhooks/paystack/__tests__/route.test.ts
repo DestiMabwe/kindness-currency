@@ -7,6 +7,8 @@ const grantPurchasedInstances = vi.fn()
 const redeemDiscountForOrder = vi.fn()
 const createOrderRepository = vi.fn().mockReturnValue({ getOrderByReference, markOrderPaid, grantPurchasedInstances, redeemDiscountForOrder })
 vi.mock('@/lib/orderRepository', () => ({ createOrderRepository }))
+const settleRefund = vi.fn()
+vi.mock('@/lib/expiryRepository', () => ({ createExpiryRepository: vi.fn().mockReturnValue({ settleRefund }) }))
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn().mockReturnValue({}) }))
 
 const SECRET = 'test-paystack-secret'
@@ -32,6 +34,7 @@ describe('POST /api/webhooks/paystack', () => {
     markOrderPaid.mockReset()
     grantPurchasedInstances.mockReset()
     redeemDiscountForOrder.mockReset()
+    settleRefund.mockReset()
     process.env.PAYSTACK_SECRET_KEY = SECRET
   })
 
@@ -130,4 +133,43 @@ describe('POST /api/webhooks/paystack', () => {
     expect(response.status).toBe(200)
     expect(getOrderByReference).not.toHaveBeenCalled()
   })
+
+  describe('refund events', () => {
+    it('marks a refund refunded once Paystack reports it processed', async () => {
+      const { POST } = await import('../route')
+
+      const response = await POST(signedRequest({ event: 'refund.processed', data: { id: 3018, status: 'processed' } }))
+
+      expect(response.status).toBe(200)
+      expect(settleRefund).toHaveBeenCalledWith('3018', 'refunded', undefined)
+      expect(getOrderByReference).not.toHaveBeenCalled()
+    })
+
+    it('marks a refund failed, with the reason, when Paystack reports it failed', async () => {
+      const { POST } = await import('../route')
+
+      await POST(signedRequest({ event: 'refund.failed', data: { id: '3018', status: 'failed', message: 'Bank rejected it' } }))
+
+      expect(settleRefund).toHaveBeenCalledWith('3018', 'failed', 'Bank rejected it')
+    })
+
+    it('acknowledges a refund event it cannot match, so Paystack does not retry it forever', async () => {
+      const { POST } = await import('../route')
+
+      const response = await POST(signedRequest({ event: 'refund.processed', data: { status: 'processed' } }))
+
+      expect(response.status).toBe(200)
+      expect(settleRefund).not.toHaveBeenCalled()
+    })
+
+    it('ignores a refund event with an invalid signature', async () => {
+      const { POST } = await import('../route')
+
+      const response = await POST(signedRequest({ event: 'refund.processed', data: { id: 3018 } }, 'wrong-secret'))
+
+      expect(response.status).toBe(401)
+      expect(settleRefund).not.toHaveBeenCalled()
+    })
+  })
 })
+
