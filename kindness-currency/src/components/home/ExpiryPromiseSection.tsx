@@ -14,9 +14,6 @@ export function ExpiryPromiseSection() {
       <h2 id="home-expiry-heading" className="text-center text-[26px] leading-tight font-bold text-balance text-[#1A1A2E] italic" style={serif}>
         {ctaCopy.homeExpiryHeading}
       </h2>
-      <p className="mx-auto mt-1.5 max-w-[320px] text-center text-[13.5px] leading-snug text-balance text-[#2C2C2C] opacity-80">
-        {ctaCopy.homeExpirySubheading}
-      </p>
 
       <ol className="mx-auto mt-6 flex max-w-[330px] flex-col">
         {ctaCopy.homeExpirySteps.map((step, i, all) => (
