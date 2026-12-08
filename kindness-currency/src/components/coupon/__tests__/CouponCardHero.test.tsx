@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { CouponCardHero } from '../CouponCardHero'
 import styles from '../CouponCardHero.module.css'
+import { ctaCopy } from '@/constants/ctaCopy'
 
 const baseProps = {
   serviceTitle: 'One Home-Cooked Meal',
@@ -168,6 +169,11 @@ describe('CouponCardHero', () => {
     it('shows the redeem button when showRedeem is true and not yet redeemed', () => {
       render(<CouponCardHero {...baseProps} showRedeem status="sent" onRedeem={() => {}} />)
       expect(screen.getByRole('button', { name: 'Redeem This ♥' })).toBeInTheDocument()
+    })
+
+    it.each(['declined', 'expired_pledged'] as const)('hides the redeem button for a %s coupon, since it can no longer be redeemed', (status) => {
+      render(<CouponCardHero {...baseProps} showRedeem status={status} onRedeem={() => {}} />)
+      expect(screen.queryByRole('button', { name: ctaCopy.recipientRedeemButton })).not.toBeInTheDocument()
     })
 
     it('hides the redeem button once redeemed even if showRedeem is true', () => {

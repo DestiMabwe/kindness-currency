@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import GivePage from '../page'
 import { antiqueGold } from '@/lib/singleUseGestures'
 import { templateVisuals } from '@/constants/designTokens'
+import { flags } from '@/lib/flags'
 
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn().mockReturnValue({}) }))
 vi.mock('@/lib/supabase/server', () => ({
@@ -33,6 +34,9 @@ vi.mock('@/components/give/GiftUnwrapGate', () => ({
       {children}
     </div>
   ),
+}))
+vi.mock('@/components/give/GiftChoicePanel', () => ({
+  GiftChoicePanel: ({ initialChoice }: { initialChoice: string | null }) => <div data-testid="choice-panel" data-choice={initialChoice ?? 'none'} />,
 }))
 vi.mock('@/components/shared/SiteHeader', () => ({ SiteHeader: () => <div /> }))
 vi.mock('@/components/shared/SaveToAccountBanner', () => ({ SaveToAccountBanner: () => <div /> }))
@@ -152,3 +156,58 @@ describe('GivePage', () => {
     expect(screen.getByRole('button', { name: /Want a nudge to use these\?/ })).toBeInTheDocument()
   })
 })
+
+describe('GivePage receiver choices and countdown', () => {
+  afterEach(() => {
+    Object.assign(flags, { expiryPledge: false })
+  })
+
+  const give = async (overrides = {}) => {
+    getCouponSetForRecipient.mockResolvedValue(couponSet({ coupons: [{ id: 'c1', status: 'sent' as const, sort_order: 1 }], ...overrides }))
+    render(await GivePage({ params: Promise.resolve({ id: 'set-1' }) }))
+  }
+
+  it('shows neither the choice panel nor a countdown while the feature is off', async () => {
+    await give({ expiry_date: '2099-12-31' })
+
+    expect(screen.queryByTestId('choice-panel')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Kept before/)).not.toBeInTheDocument()
+  })
+
+  it('shows the choice panel and the expiry countdown once the feature is on', async () => {
+    Object.assign(flags, { expiryPledge: true })
+
+    await give({ expiry_date: '2099-12-31' })
+
+    expect(screen.getByTestId('choice-panel')).toHaveAttribute('data-choice', 'none')
+    expect(screen.getByText('Kept before 31 Dec')).toBeInTheDocument()
+  })
+
+  it('shows no countdown for a gift with no expiry date', async () => {
+    Object.assign(flags, { expiryPledge: true })
+
+    await give({ expiry_date: null })
+
+    expect(screen.getByTestId('choice-panel')).toBeInTheDocument()
+    expect(screen.queryByText(/Kept before/)).not.toBeInTheDocument()
+  })
+
+  it('shows no countdown for a declined gift, but still shows its (final) state', async () => {
+    Object.assign(flags, { expiryPledge: true })
+
+    await give({ expiry_date: '2099-12-31', recipient_choice: 'declined' })
+
+    expect(screen.getByTestId('choice-panel')).toHaveAttribute('data-choice', 'declined')
+    expect(screen.queryByText(/Kept before/)).not.toBeInTheDocument()
+  })
+
+  it('does not offer choices on a gift whose expiry has already passed', async () => {
+    Object.assign(flags, { expiryPledge: true })
+
+    await give({ expiry_date: '2020-01-01', coupons: [{ id: 'c1', status: 'expired_pledged' as const, sort_order: 1 }] })
+
+    expect(screen.queryByTestId('choice-panel')).not.toBeInTheDocument()
+    expect(screen.getByText('This gift passed its expiry date on 1 Jan')).toBeInTheDocument()
+  })
+})
+

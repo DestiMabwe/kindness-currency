@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { flags } from '@/lib/flags'
 import { createGiveRepository, sortCouponsForDisplay } from '../giveRepository'
 
 function makeChain(resolvedValue: { data: unknown; error: unknown }) {
@@ -94,6 +95,35 @@ describe('GiveRepository', () => {
       const result = await repo.getCouponSetForRecipient('set-1')
 
       expect(result?.recipient_user_id).toBe('user-1')
+    })
+
+    describe('with the expiry pledge feature on', () => {
+      afterEach(() => {
+        Object.assign(flags, { expiryPledge: false })
+      })
+
+      it('also reads the recipient choice and banked reminder slot', async () => {
+        Object.assign(flags, { expiryPledge: true })
+        const { supabase, chain } = makeChain({
+          data: row({ recipient_choice: 'banked', banked_reminder_at: '2030-01-05T09:00:00.000Z' }),
+          error: null,
+        })
+
+        const result = await createGiveRepository(supabase as never).getCouponSetForRecipient('set-1')
+
+        expect(chain.select.mock.calls[0][0] as string).toMatch(/recipient_choice, banked_reminder_at/)
+        expect(result?.recipient_choice).toBe('banked')
+        expect(result?.banked_reminder_at).toBe('2030-01-05T09:00:00.000Z')
+      })
+
+      it('does not ask for those columns while the feature is off, so /give cannot depend on the migration', async () => {
+        const { supabase, chain } = makeChain({ data: row(), error: null })
+
+        const result = await createGiveRepository(supabase as never).getCouponSetForRecipient('set-1')
+
+        expect(chain.select.mock.calls[0][0] as string).not.toMatch(/recipient_choice/)
+        expect(result?.recipient_choice).toBeNull()
+      })
     })
 
     it('returns null for an unknown id', async () => {

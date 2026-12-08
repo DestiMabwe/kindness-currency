@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { createReminderRepository } from '@/lib/reminderRepository'
 import { createResendReminderEmailSender } from '@/lib/email/reminderEmailSender'
 import { runReminderJob } from '@/lib/reminderJob'
+import { giftUrlFor } from '@/lib/email/reminderEmailTemplates'
 
 /**
  * Hit by Vercel Cron on a schedule (see vercel.json). Requires the shared
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
   const reminderRepository = createReminderRepository(createServiceClient())
   const emailSender = createResendReminderEmailSender(process.env.RESEND_API_KEY!, process.env.REMINDER_FROM_EMAIL!)
 
-  const result = await runReminderJob({ reminderRepository, emailSender }, new Date())
+  const origin = new URL(request.url).origin
+  const result = await runReminderJob({ reminderRepository, emailSender, giftUrl: (setId) => giftUrlFor(origin, setId) }, new Date())
   return NextResponse.json(result)
 }

@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CartLineItem } from '@/lib/pricing'
+import { settlementPriceForSlug, type CartLineItem } from '@/lib/pricing'
+import { flags } from '@/lib/flags'
+import { allocatePaidCents } from '@/lib/expiryPledge'
+import { isPricingRegion, settlementBucketForRegion, type PricingRegion } from '@/lib/geoPricing'
 import { DISCOUNT_ERRORS } from '@/lib/discount'
 
 export type CreatePendingOrderInput = {
@@ -12,6 +15,8 @@ export type CreatePendingOrderInput = {
   /** Set when a discount code was applied; amountCents is then the already-discounted charge. */
   discountCodeId?: string
   discountCents?: number
+  /** The currency region the buyer paid in. Only stored while flags.expiryPledge is on (see the expiry migration). */
+  region?: PricingRegion
 }
 
 const GENERIC_ERROR = 'Something went wrong. Please try again.'
@@ -34,6 +39,25 @@ export function groupUnconsumedInstances(instances: { id: string; slug: string }
 }
 
 export function createOrderRepository(supabase: SupabaseClient) {
+  /**
+   * How much of an order's real charge each purchased unit accounts for, in the same order as
+   * `slugs`, or null when the order's region was never recorded. Weighted by settlement list price
+   * (equal weights if a price is unknown), floored, and never summing to more than the charge.
+   */
+  async function allocatePaidShares(orderId: string, slugs: string[]): Promise<number[] | null> {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('amount_cents, region')
+      .eq('id', orderId)
+      .single<{ amount_cents: number; region: string | null }>()
+    if (error || !data || !isPricingRegion(data.region)) return null
+
+    const bucket = settlementBucketForRegion(data.region)
+    const prices = slugs.map((slug) => settlementPriceForSlug(slug, bucket) ?? 0)
+    const weights = prices.some((price) => price > 0) ? prices : prices.map(() => 1)
+    return allocatePaidCents(data.amount_cents, weights)
+  }
+
   return {
     async createPendingOrder(input: CreatePendingOrderInput): Promise<{ success: true; orderId: string } | { success: false; error: string }> {
       const { data, error } = await supabase
@@ -47,6 +71,7 @@ export function createOrderRepository(supabase: SupabaseClient) {
           cart_snapshot: input.cartSnapshot,
           status: 'pending',
           // Only sent when a code was used, so an ordinary checkout never depends on these columns.
+          ...(flags.expiryPledge && input.region ? { region: input.region } : {}),
           ...(input.discountCodeId ? { discount_code_id: input.discountCodeId, discount_cents: input.discountCents ?? 0 } : {}),
         })
         .select('id')
@@ -119,16 +144,21 @@ export function createOrderRepository(supabase: SupabaseClient) {
       if (templatesError || !templates) return { success: false }
 
       const templateIdBySlug = Object.fromEntries(templates.map((t) => [t.slug, t.id]))
-      const rows = cartSnapshot.flatMap((line) => {
+      const units = cartSnapshot.flatMap((line) => {
         const templateId = templateIdBySlug[line.slug]
         if (!templateId) return []
-        return Array.from({ length: line.qty }, () => ({
-          user_id: userId,
-          template_id: templateId,
-          order_id: orderId,
-        }))
+        return Array.from({ length: line.qty }, () => ({ slug: line.slug, templateId }))
       })
-      if (rows.length === 0) return { success: false }
+      if (units.length === 0) return { success: false }
+
+      const paidShares = flags.expiryPledge ? await allocatePaidShares(orderId, units.map((u) => u.slug)) : null
+      const rows = units.map((unit, i) => ({
+        user_id: userId,
+        template_id: unit.templateId,
+        order_id: orderId,
+        // Only present when the order's region is known, so pre-migration orders stay un-refundable.
+        ...(paidShares ? { paid_cents: paidShares[i] } : {}),
+      }))
 
       const { error } = await supabase.from('purchased_instances').insert(rows)
       return { success: !error }

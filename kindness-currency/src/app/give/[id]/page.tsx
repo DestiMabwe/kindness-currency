@@ -12,8 +12,11 @@ import { SaveToAccountBanner } from '@/components/shared/SaveToAccountBanner'
 import { GiftUnwrapGate } from '@/components/give/GiftUnwrapGate'
 import { GiftLetterStrip } from '@/components/give/GiftLetterStrip'
 import { GiftReminderRow } from '@/components/give/GiftReminderRow'
+import { GiftChoicePanel } from '@/components/give/GiftChoicePanel'
+import { GiftExpiryCountdown } from '@/components/give/GiftExpiryCountdown'
+import { flags } from '@/lib/flags'
 import { SiteHeader } from '@/components/shared/SiteHeader'
-import { linkRecipientAction } from '@/app/give/[id]/actions'
+import { linkRecipientAction, chooseGiftAction } from '@/app/give/[id]/actions'
 
 // No per-set metadata here — every shared link uses the same sitewide branded card
 // (public/opengraph-image.jpg) and the root layout's title/description, so sharing a
@@ -50,6 +53,13 @@ export default async function GivePage({ params }: { params: Promise<{ id: strin
   const imageSrc = templateVisuals[giveData.template_slug as TemplateSlug]?.imageSrc ?? null
   const coupons = sortCouponsForDisplay(giveData.coupons)
 
+  // Receiver choices + expiry countdown (flags.expiryPledge). A declined gift shows no countdown, and a
+  // gift that already passed its expiry offers no choices.
+  const isDeclined = giveData.recipient_choice === 'declined' || coupons.some((c) => c.status === 'declined')
+  const hasExpired = coupons.some((c) => c.status === 'expired_pledged')
+  const showChoices = flags.expiryPledge && !hasExpired
+  const showCountdown = flags.expiryPledge && !isDeclined
+
   return (
     <GiftUnwrapGate
       senderName={giveData.sender_name}
@@ -84,6 +94,19 @@ export default async function GivePage({ params }: { params: Promise<{ id: strin
           redirectTo={`/give/${giveData.id}`}
           storageScope="recipient"
         />
+
+        {showChoices && (
+          <GiftChoicePanel
+            setId={giveData.id}
+            senderName={giveData.sender_name}
+            initialChoice={isDeclined ? 'declined' : giveData.recipient_choice}
+            initialBankedAt={giveData.banked_reminder_at}
+            isLoggedIn={!!user}
+            redirectTo={`/give/${giveData.id}`}
+            chooseAction={chooseGiftAction}
+          />
+        )}
+        {showCountdown && <GiftExpiryCountdown expiryDate={giveData.expiry_date} now={new Date()} />}
 
         <GiftReminderRow
           setId={giveData.id}

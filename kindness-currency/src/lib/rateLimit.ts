@@ -18,6 +18,8 @@ export const RATE_LIMITS = {
   // per IP (so one caller can't sweep many coupons).
   generatePinByCoupon: { limit: 3, windowSeconds: 10 * 60 },
   generatePinByIp: { limit: 10, windowSeconds: 10 * 60 },
+  // Recipient chooses use now / bank / decline with no login. Declining is final, so keep one caller from sweeping links.
+  chooseGiftByIp: { limit: 10, windowSeconds: 10 * 60 },
 } as const
 
 export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number }

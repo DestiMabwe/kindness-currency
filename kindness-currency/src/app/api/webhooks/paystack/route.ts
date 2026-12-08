@@ -3,9 +3,17 @@ import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { z } from 'zod'
 import { createOrderRepository } from '@/lib/orderRepository'
+import { createExpiryRepository } from '@/lib/expiryRepository'
 
 // checkoutService only ever creates ZAR orders (Paystack settles in ZAR).
 const ORDER_CURRENCY = 'ZAR'
+
+// Refund outcomes are asynchronous: our refund call is only acknowledged, and Paystack reports the
+// final result here. The refund is matched by the id Paystack returned when we created it.
+const RefundEventSchema = z.object({
+  event: z.enum(['refund.processed', 'refund.failed']),
+  data: z.object({ id: z.union([z.string(), z.number()]), message: z.string().optional() }),
+})
 
 const ChargeSuccessEventSchema = z.object({
   event: z.literal('charge.success'),
@@ -33,7 +41,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
-  const parsed = ChargeSuccessEventSchema.safeParse(JSON.parse(rawBody))
+  const payload: unknown = JSON.parse(rawBody)
+
+  const refundEvent = RefundEventSchema.safeParse(payload)
+  if (refundEvent.success) {
+    await createExpiryRepository(createServiceClient()).settleRefund(
+      String(refundEvent.data.data.id),
+      refundEvent.data.event === 'refund.processed' ? 'refunded' : 'failed',
+      refundEvent.data.data.message
+    )
+    return NextResponse.json({ received: true })
+  }
+
+  const parsed = ChargeSuccessEventSchema.safeParse(payload)
   if (!parsed.success) return NextResponse.json({ received: true })
   const { reference, amount, currency } = parsed.data.data
 

@@ -55,6 +55,7 @@ async function createOrderAndInitialize(params: {
     cartSnapshot: params.cartSnapshot,
     discountCodeId: params.discount?.codeId,
     discountCents: params.discount?.discountCents,
+    region: flags.expiryPledge ? await getRegion() : undefined,
   })
   if (!created.success) return { success: false, error: created.error }
 
@@ -99,6 +100,7 @@ async function createFreeOrder(params: {
     cartSnapshot: params.cartSnapshot,
     discountCodeId: params.discount.codeId,
     discountCents: params.discount.discountCents,
+    region: flags.expiryPledge ? await getRegion() : undefined,
   })
   if (!created.success) return { success: false, error: created.error }
 

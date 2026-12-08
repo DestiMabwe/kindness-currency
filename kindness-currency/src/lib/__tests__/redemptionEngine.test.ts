@@ -117,6 +117,19 @@ describe('RedemptionEngine', () => {
       expect(calls.filter((c) => c.table === 'redemption_otps')).toHaveLength(0)
     })
 
+    it.each([
+      ['declined', ctaCopy.pinGiftDeclined],
+      ['expired_pledged', ctaCopy.pinGiftExpired],
+    ] as const)('refuses a %s coupon with a warm message and writes nothing', async (status, message) => {
+      const { supabase, calls } = makeSupabase({ 'coupons.select': { data: { id: COUPON_ID, status }, error: null } })
+      const engine = createRedemptionEngine(supabase as never)
+
+      const result = await engine.generatePin({ couponId: COUPON_ID })
+
+      expect(result).toEqual({ success: false, error: message })
+      expect(calls.filter((c) => c.table === 'redemption_otps')).toHaveLength(0)
+    })
+
     it('rejects a non-uuid couponId before touching the database', async () => {
       const { supabase, calls } = makeSupabase({})
       const engine = createRedemptionEngine(supabase as never)
@@ -237,6 +250,22 @@ describe('RedemptionEngine', () => {
       expect(writesTo(calls, 'coupons', 'update')).toHaveLength(0)
     })
 
+    it.each([
+      ['declined', ctaCopy.pinGiftDeclined],
+      ['expired_pledged', ctaCopy.pinGiftExpired],
+    ] as const)('will not redeem a %s coupon, even with a correct PIN', async (status, message) => {
+      const { supabase, calls } = makeSupabase({
+        'coupons.select': { data: couponRow({ status }), error: null },
+        'redemption_otps.select': { data: otpRow('1234'), error: null },
+      })
+      const engine = createRedemptionEngine(supabase as never)
+
+      const result = await engine.redeemCoupon({ couponId: COUPON_ID, pin: '1234' }, SENDER_ID)
+
+      expect(result).toEqual({ success: false, error: message })
+      expect(writesTo(calls, 'coupons', 'update')).toHaveLength(0)
+    })
+
     it('redeeming an already-redeemed coupon is idempotent: success, no second write', async () => {
       const { supabase, calls } = makeSupabase({
         'coupons.select': { data: couponRow({ status: 'redeemed', redeemed_at: '2026-01-01T00:00:00.000Z' }), error: null },
@@ -292,3 +321,67 @@ describe('RedemptionEngine', () => {
     })
   })
 })
+
+describe('chooseForSet', () => {
+  const SET_ID = 'aaaaaaaa-0000-4000-8000-000000000001'
+
+  it('declines the whole set through the atomic database function', async () => {
+    const { supabase, rpc } = makeSupabase({}, { recipient_choose_set: { data: 'declined', error: null } })
+    const result = await createRedemptionEngine(supabase as never).chooseForSet({ setId: SET_ID, choice: 'declined' })
+
+    expect(result).toEqual({ success: true, outcome: 'declined' })
+    expect(rpc).toHaveBeenCalledWith('recipient_choose_set', { p_set_id: SET_ID, p_choice: 'declined', p_banked_at: null })
+  })
+
+  it('banks the whole set with the chosen reminder slot', async () => {
+    const { supabase, rpc } = makeSupabase({}, { recipient_choose_set: { data: 'banked', error: null } })
+    const slot = '2030-01-05T09:00:00.000Z'
+    const result = await createRedemptionEngine(supabase as never).chooseForSet({ setId: SET_ID, choice: 'banked', remindAt: slot })
+
+    expect(result).toEqual({ success: true, outcome: 'banked' })
+    expect(rpc).toHaveBeenCalledWith('recipient_choose_set', { p_set_id: SET_ID, p_choice: 'banked', p_banked_at: slot })
+  })
+
+  it('refuses to bank without a reminder slot, and never reaches the database', async () => {
+    const { supabase, rpc } = makeSupabase({})
+    const result = await createRedemptionEngine(supabase as never).chooseForSet({ setId: SET_ID, choice: 'banked' })
+
+    expect(result).toEqual({ success: false, error: ctaCopy.bankSlotRequired })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('gives a soft message when the slot is in the past or after the expiry', async () => {
+    const { supabase } = makeSupabase({}, { recipient_choose_set: { data: null, error: { message: 'SLOT_REQUIRED' } } })
+    const result = await createRedemptionEngine(supabase as never).chooseForSet({
+      setId: SET_ID,
+      choice: 'banked',
+      remindAt: '2020-01-01T00:00:00.000Z',
+    })
+    expect(result).toEqual({ success: false, error: ctaCopy.bankSlotRequired })
+
+    const late = makeSupabase({}, { recipient_choose_set: { data: null, error: { message: 'SLOT_AFTER_EXPIRY' } } })
+    const lateResult = await createRedemptionEngine(late.supabase as never).chooseForSet({
+      setId: SET_ID,
+      choice: 'banked',
+      remindAt: '2099-01-01T00:00:00.000Z',
+    })
+    expect(lateResult).toEqual({ success: false, error: ctaCopy.bankSlotAfterExpiry })
+  })
+
+  it('reports an already-declined or expired set as an outcome, not an error', async () => {
+    for (const outcome of ['already_declined', 'expired'] as const) {
+      const { supabase } = makeSupabase({}, { recipient_choose_set: { data: outcome, error: null } })
+      const result = await createRedemptionEngine(supabase as never).chooseForSet({ setId: SET_ID, choice: 'active' })
+      expect(result).toEqual({ success: true, outcome })
+    }
+  })
+
+  it('returns the generic error for an invalid payload or a database failure', async () => {
+    const { supabase } = makeSupabase({}, { recipient_choose_set: { data: null, error: { message: 'boom' } } })
+    const engine = createRedemptionEngine(supabase as never)
+
+    expect(await engine.chooseForSet({ setId: 'not-a-uuid', choice: 'active' })).toEqual({ success: false, error: GENERIC_ERROR })
+    expect(await engine.chooseForSet({ setId: SET_ID, choice: 'active' })).toEqual({ success: false, error: GENERIC_ERROR })
+  })
+})
+

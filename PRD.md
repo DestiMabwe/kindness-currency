@@ -350,6 +350,18 @@ Phase 1 only: a "Made with Kindness Currency" watermark in the footer of /give/[
 
 **Update (2026-11-25):** payments now exist (Paystack checkout — see PRICING.md), and **discount codes** are approved beyond the original v1 scope (flag: `discountCodes` in `src/lib/flags.ts`). A code is a percentage off (1–100%) entered at cart checkout; 100% creates a paid order with no Paystack call. It stacks on top of 3-for-2 and the couple's bundle discount, is applied server-side only, is one use per person per code, with optional max uses and expiry. Codes are created in the database (`discount_codes`); there is no admin screen yet. Tester gifts are identified by the code's `label` on the order.
 
+
+### Receiver Choices, Expiry Pledge and Refund
+**Update (2026-12-08), approved by the product owner; flag: `expiryPledge` in `src/lib/flags.ts` (off until released).** Everything here applies to the whole coupon set, not individual coupons, because expiry, price and the existing reminder columns are all per set.
+
+- **Receiver choices.** When a recipient opens a gift on /give/[id] they choose **Use now** (coupons become active for the normal PIN flow), **Bank for later** (they must pick a reminder slot; the system emails them at that slot, reusing the reminder machinery: account linking, the Resend sender and the cron route), or **Decline**. The page itself stays public. Only banking asks the recipient to sign in, exactly as choosing a reminder cadence does today.
+- **Declined** sets are exempt from the pledge and the refund. The sender is told in My Account (no email). A declined set also receives no further reminders.
+- **Expiry.** `coupon_sets.expiry_date` stays optional. **A set with no expiry date is exempt.** An expiry date ends at 23:59:59 UTC on that day. State is evaluated on read (so /give never shows a stale state) and written by a daily cron.
+- **Pledge.** If a set reaches expiry with unredeemed coupons and was not declined, a pledge is recorded against it for the admin funnel. The pledge is symbolic and shows the set's price in the currency the giver paid in. **The recipient is never charged.** Copy stays warm ("Kept before 12 Jan"), never punitive.
+- **Refund (80/20).** When a pledge triggers, the giver is refunded 80% of the amount actually paid for the set (after any discount code, 3-for-2 or bundle discount), scaled by the share of coupons still unredeemed. Kindness Currency keeps 20%. Free orders (100% discount codes) refund nothing. Refunds use Paystack's partial refund API against the original transaction in ZAR, are idempotent (one refund per set), and every refund is logged (amount, Paystack reference, status, timestamp). Refund status: none, pending, refunded or failed.
+- **Lifecycle.** sent, opened, then (active, banked or declined), then (redeemed or expired_pledged). Existing `viewed` coupons are treated as `opened`.
+- **Paid single-use gestures** follow the same rules as bundles.
+
 ---
 
 ## Testing Decisions
@@ -380,7 +392,7 @@ Test external behaviour, not implementation. A good test asks "does the user see
 - Email delivery of the gift link, `deliveryMethod`, `recipientEmail`, and a `/claim?token=` claim-token link (considered 2026-11-03 and dropped; gate behind `src/lib/flags.ts` if ever revived)
 - Supabase Realtime for redemption status (polling is used instead)
 - A sender analytics dashboard (the existing gift-tracking page, where the sender confirms PINs, is in scope)
-- Any auth or login requirement on the /give/[id] recipient page
+- Any auth or login requirement on the /give/[id] recipient page (banking a gift for a reminder is the one action that asks the recipient to sign in)
 - Native mobile app
 - Coupon sharing mechanisms other than WhatsApp / Copy Link / Web Share API
 - Content moderation, and identity / date-of-birth age verification (self-declared 18+ confirmation is in scope — see Module 7)

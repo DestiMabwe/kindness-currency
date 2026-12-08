@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import bcrypt from 'bcryptjs'
-import { GeneratePinInputSchema, RedeemCouponInputSchema, type CouponStatus } from '@/schemas/couponSchema'
+import { GeneratePinInputSchema, RedeemCouponInputSchema, RecipientChoiceInputSchema, type CouponStatus } from '@/schemas/couponSchema'
 import { ctaCopy } from '@/constants/ctaCopy'
 
 export type GeneratePinResult =
@@ -10,6 +10,10 @@ export type GeneratePinResult =
 
 export type RedeemResult =
   | { success: true; coupon: { id: string; status: CouponStatus; redeemedAt: string | null } }
+  | { success: false; error: string }
+
+export type ChooseForSetResult =
+  | { success: true; outcome: 'active' | 'banked' | 'declined' | 'already_declined' | 'expired' }
   | { success: false; error: string }
 
 type CouponRow = {
@@ -36,6 +40,36 @@ function randomPin(): string {
 export function createRedemptionEngine(supabase: SupabaseClient) {
   return {
     /**
+     * Recipient-side (no login): use now, bank for later (needs a reminder slot) or decline, for the
+     * whole set. The state change itself is one Postgres function so it is atomic and final once
+     * declined; this method only validates the payload and maps the database's refusals to soft copy.
+     */
+    async chooseForSet(input: unknown): Promise<ChooseForSetResult> {
+      const parsed = RecipientChoiceInputSchema.safeParse(input)
+      if (!parsed.success) {
+        const wantsBank = typeof input === 'object' && input !== null && (input as { choice?: unknown }).choice === 'banked'
+        return { success: false, error: wantsBank ? ctaCopy.bankSlotRequired : GENERIC_ERROR }
+      }
+      const choice = parsed.data
+
+      const { data, error } = await supabase.rpc('recipient_choose_set', {
+        p_set_id: choice.setId,
+        p_choice: choice.choice,
+        p_banked_at: choice.choice === 'banked' ? choice.remindAt : null,
+      })
+
+      if (error) {
+        if (error.message?.includes('SLOT_AFTER_EXPIRY')) return { success: false, error: ctaCopy.bankSlotAfterExpiry }
+        if (error.message?.includes('SLOT_REQUIRED')) return { success: false, error: ctaCopy.bankSlotRequired }
+        return { success: false, error: GENERIC_ERROR }
+      }
+      if (data === 'active' || data === 'banked' || data === 'declined' || data === 'already_declined' || data === 'expired') {
+        return { success: true, outcome: data }
+      }
+      return { success: false, error: GENERIC_ERROR }
+    },
+
+    /**
      * Recipient-side (no login). Issues a fresh 5-minute PIN for one coupon and returns the raw
      * PIN exactly once — only its bcrypt hash is stored. Any PIN still live for the coupon is
      * retired first, so there is only ever one valid PIN per coupon. Per-coupon and per-IP rate
@@ -54,6 +88,8 @@ export function createRedemptionEngine(supabase: SupabaseClient) {
 
       if (readError || !coupon) return { success: false, error: GENERIC_ERROR }
       if (coupon.status === 'redeemed') return { success: false, error: ctaCopy.pinAlreadyRedeemed }
+      if (coupon.status === 'declined') return { success: false, error: ctaCopy.pinGiftDeclined }
+      if (coupon.status === 'expired_pledged') return { success: false, error: ctaCopy.pinGiftExpired }
 
       // Retire the previous live PIN. The partial unique index on redemption_otps(coupon_id)
       // WHERE consumed_at IS NULL is the real guarantee; this keeps the common path clean.
@@ -103,6 +139,9 @@ export function createRedemptionEngine(supabase: SupabaseClient) {
       if (coupon.status === 'redeemed') {
         return { success: true, coupon: { id: coupon.id, status: 'redeemed', redeemedAt: coupon.redeemed_at } }
       }
+
+      if (coupon.status === 'declined') return { success: false, error: ctaCopy.pinGiftDeclined }
+      if (coupon.status === 'expired_pledged') return { success: false, error: ctaCopy.pinGiftExpired }
 
       const wrongPin: RedeemResult = { success: false, error: ctaCopy.pinWrongError(set.recipient_name) }
 

@@ -47,6 +47,8 @@ export function CouponCardHero({
   fill = false,
 }: CouponCardHeroProps) {
   const isRedeemed = status === 'redeemed'
+  // A set the recipient declined, or that passed its expiry, can no longer be redeemed.
+  const canRedeem = status === 'sent' || status === 'viewed'
 
   return (
     <div className={fill ? `${styles.card} ${styles.fill}` : styles.card} style={{ '--hero-accent': accent } as CSSProperties}>
@@ -96,7 +98,7 @@ export function CouponCardHero({
               {motif}
             </div>
           )}
-          {showRedeem && !isRedeemed && (
+          {showRedeem && canRedeem && (
             <button type="button" onClick={onRedeem} className={styles.redeemButton}>
               {ctaCopy.recipientRedeemButton}
             </button>

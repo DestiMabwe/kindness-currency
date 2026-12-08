@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ctaCopy } from '@/constants/ctaCopy'
 import { GiftTrackingDetail } from '../GiftTrackingDetail'
 import type { GiftTrackingDetail as GiftTrackingDetailData } from '@/lib/couponSetRepository'
 
@@ -156,4 +157,56 @@ describe('GiftTrackingDetail', () => {
     expect(await screen.findByText("That PIN doesn't match or has expired. Ask Mom to generate a new one.")).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Enter their PIN' })).toHaveLength(2)
   })
+
+  describe('when the recipient set the gift aside or it passed its expiry', () => {
+    const declined = () =>
+      baseDetail({
+        openedAt: '2026-08-21T00:00:00Z',
+        coupons: [
+          { id: 'c1', service_title: 'Cook Dinner', status: 'declined', redeemed_at: null },
+          { id: 'c2', service_title: 'Do The Dishes', status: 'declined', redeemed_at: null },
+        ],
+      })
+
+    it('tells the sender in My Account that the recipient set the gift aside', () => {
+      render(<GiftTrackingDetail detail={declined()} />)
+
+      expect(screen.getByText(ctaCopy.giftTrackingStatusDeclined('Mom'))).toBeInTheDocument()
+    })
+
+    it('offers no way to enter a PIN for coupons that can no longer be redeemed', () => {
+      render(<GiftTrackingDetail detail={declined()} />)
+
+      expect(screen.queryByRole('button', { name: ctaCopy.giftTrackingEnterPin })).not.toBeInTheDocument()
+    })
+
+    it('says a gift that passed its expiry date did so, without blaming anyone', () => {
+      render(
+        <GiftTrackingDetail
+          detail={baseDetail({
+            coupons: [{ id: 'c1', service_title: 'Cook Dinner', status: 'expired_pledged', redeemed_at: null }],
+          })}
+        />
+      )
+
+      expect(screen.getByText(ctaCopy.giftTrackingStatusExpired('Mom'))).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: ctaCopy.giftTrackingEnterPin })).not.toBeInTheDocument()
+    })
+
+    it('keeps showing redeemed coupons as redeemed even if the rest were set aside', () => {
+      render(
+        <GiftTrackingDetail
+          detail={baseDetail({
+            coupons: [
+              { id: 'c1', service_title: 'Cook Dinner', status: 'redeemed', redeemed_at: '2026-08-22T00:00:00Z' },
+              { id: 'c2', service_title: 'Do The Dishes', status: 'declined', redeemed_at: null },
+            ],
+          })}
+        />
+      )
+
+      expect(screen.getByText(ctaCopy.giftTrackingStatusRedeemed('Mom'))).toBeInTheDocument()
+    })
+  })
 })
+

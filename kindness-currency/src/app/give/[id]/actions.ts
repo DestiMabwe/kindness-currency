@@ -9,8 +9,9 @@ import { createGiveRepository } from '@/lib/giveRepository'
 import { checkRateLimit, getCallerIp, RATE_LIMITS } from '@/lib/rateLimit'
 import { createServiceClient } from '@/lib/supabase/service'
 import { createClient } from '@/lib/supabase/server'
-import { GeneratePinInputSchema, ReminderFrequencySchema } from '@/schemas/couponSchema'
+import { GeneratePinInputSchema, ReminderFrequencySchema, RecipientChoiceInputSchema } from '@/schemas/couponSchema'
 import { ctaCopy } from '@/constants/ctaCopy'
+import { flags } from '@/lib/flags'
 
 /** Recipient taps "Generate Redemption PIN" — no login, so it's rate limited per coupon and per
  * IP. The sender confirms the PIN on their own tracking page (see profile/actions.ts). */
@@ -66,4 +67,31 @@ export async function setReminderFrequencyAction(setId: string, frequency: unkno
   if (!parsed.success) return { success: false as const }
 
   return createGiveRepository(createServiceClient()).setReminderFrequency(setId, parsed.data)
+}
+
+/**
+ * Recipient's choice for the whole set: use now, bank for later (needs a slot), or decline. No login
+ * for use now / decline (the link is the capability, as for PINs), so it is rate limited per IP.
+ * Banking needs a signed-in recipient, who is linked to the set here so the reminder email can reach them.
+ */
+export async function chooseGiftAction(input: unknown) {
+  if (!flags.expiryPledge) return { success: false, error: ctaCopy.genericError } as const
+
+  const supabase = createServiceClient()
+  const limit = await checkRateLimit(supabase, `choose:ip:${await getCallerIp()}`, RATE_LIMITS.chooseGiftByIp)
+  if (!limit.allowed) return { success: false, error: ctaCopy.pinRateLimited } as const
+
+  const parsed = RecipientChoiceInputSchema.safeParse(input)
+  if (parsed.success && parsed.data.choice === 'banked') {
+    const authClient = await createClient()
+    const {
+      data: { user },
+    } = await authClient.auth.getUser()
+    if (!user) return { success: false, error: ctaCopy.bankNeedsLogin } as const
+
+    const linked = await createCouponSetRepository(supabase).linkRecipient(parsed.data.setId, user.id)
+    if (!linked.success) return { success: false, error: ctaCopy.genericError } as const
+  }
+
+  return createRedemptionEngine(supabase).chooseForSet(input)
 }

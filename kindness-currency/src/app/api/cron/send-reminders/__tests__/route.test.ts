@@ -38,4 +38,15 @@ describe('GET /api/cron/send-reminders', () => {
     expect(response.status).toBe(200)
     expect(body).toEqual({ sent: 2, failed: 0 })
   })
+
+  it('builds the gift link in each email from the domain the cron was called on, with no query string', async () => {
+    runReminderJob.mockResolvedValue({ sent: 0, failed: 0 })
+    const { GET } = await import('../route')
+
+    await GET(new Request('https://kindnesscurrency.tech/api/cron/send-reminders', { headers: { authorization: 'Bearer test-secret' } }))
+
+    const deps = runReminderJob.mock.calls[0][0] as { giftUrl: (setId: string) => string }
+    expect(deps.giftUrl('abc-123')).toBe('https://kindnesscurrency.tech/give/abc-123')
+  })
 })
+
