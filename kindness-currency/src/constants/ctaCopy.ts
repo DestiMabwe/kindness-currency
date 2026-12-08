@@ -17,6 +17,24 @@ export const ctaCopy = {
     { title: 'They call it in', body: "They tap the promise when they're ready." },
     { title: 'You deliver', body: 'Enter their PIN. Promise kept.' },
   ],
+  homeExpiryHeading: 'Give a promise a reason to happen',
+  homeExpirySubheading: 'Add an expiry date to any gift. The person you love gets a gentle nudge, and you get most of your money back if it never happens.',
+  homeExpirySteps: [
+    {
+      title: 'They choose how to receive it',
+      body: 'Use it now, bank it for later with a reminder at the time they pick, or set it aside.',
+    },
+    {
+      title: 'A warm countdown, never a charge',
+      body: 'They see “Kept before 12 Jan” on their gift. It is only a nudge. They are never charged for anything.',
+    },
+    {
+      title: 'You get most of it back',
+      body: 'If a gift expires with coupons unused, we refund 80% of what you paid for those coupons. We keep 20% to keep Kindness Currency running.',
+    },
+  ],
+  homeExpiryFinePrint:
+    'Refunds apply to gifts with an expiry date that expire with coupons unused, and not to gifts the recipient sets aside. Gifts bought before this launched are not covered.',
   previewAllCoupons: 'Preview All Coupons',
   previewSampleCoupons: 'How You Create Your Perfect Gift',
   howYouCreateStepPersonalize: 'Personalize',
