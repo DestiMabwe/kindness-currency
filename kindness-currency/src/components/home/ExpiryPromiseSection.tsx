@@ -10,7 +10,7 @@ const serif = { fontFamily: 'var(--font-playfair)' }
  */
 export function ExpiryPromiseSection() {
   return (
-    <section aria-labelledby="home-expiry-heading" className="bg-[#FFF8F0] px-5.5 py-8">
+    <section aria-labelledby="home-expiry-heading" className="kc-dusk-down bg-[#FFF8F0] px-5.5 pt-8 pb-10">
       <h2 id="home-expiry-heading" className="text-center text-[26px] leading-tight font-bold text-balance text-[#1A1A2E] italic" style={serif}>
         {ctaCopy.homeExpiryHeading}
       </h2>

@@ -136,11 +136,11 @@ export default async function HomePage() {
 
       {flags.expiryPledge && <ExpiryPromiseSection />}
 
-      <div className="mt-auto border-t border-[#1A1A2E]/7 bg-[#FFF8F0] px-5.5 py-5.5 text-center">
-        <div className="text-[15px] text-[#1A1A2E] italic opacity-85" style={{ fontFamily: 'var(--font-playfair)' }}>
+      <div className="mt-auto bg-[#FFF8F0] px-5.5 pt-3 pb-7 text-center">
+        <div className="text-[17px] leading-snug text-balance text-[#1A1A2E] italic" style={{ fontFamily: 'var(--font-playfair)' }}>
           {ctaCopy.footerTagline}
         </div>
-        <div className="mt-2 text-[10.5px] tracking-[0.06em] text-[#2C2C2C] opacity-80">KINDNESS CURRENCY</div>
+        <div className="mt-2 text-[10.5px] tracking-[0.1em] text-[#2C2C2C] opacity-80">KINDNESS CURRENCY</div>
       </div>
     </div>
   )
