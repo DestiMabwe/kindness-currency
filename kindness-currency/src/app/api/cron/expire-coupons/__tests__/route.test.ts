@@ -34,6 +34,7 @@ describe('GET /api/cron/expire-coupons', () => {
   })
 
   it('does nothing at all while the expiry pledge feature is off, so no refund can fire before release', async () => {
+    await setFlag(false)
     const { GET } = await import('../route')
 
     const response = await GET(authorized())
