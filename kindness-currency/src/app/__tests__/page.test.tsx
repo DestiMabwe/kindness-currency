@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { flags } from '@/lib/flags'
+import { ctaCopy } from '@/constants/ctaCopy'
 import { render, screen, within } from '@testing-library/react'
 import HomePage from '../page'
 import type { TemplateWithCoupons } from '@/lib/templateRepository'
@@ -75,3 +77,24 @@ describe('home page moving coupons', () => {
     expect(duplicate).toBeDefined()
   })
 })
+
+describe('home page expiry promise section', () => {
+  afterEach(() => {
+    Object.assign(flags, { expiryPledge: true })
+  })
+
+  it('tells visitors about expiry dates and refunds once the feature is on', async () => {
+    Object.assign(flags, { expiryPledge: true })
+    await renderHome()
+
+    expect(screen.getByRole('heading', { name: ctaCopy.homeExpiryHeading })).toBeInTheDocument()
+  })
+
+  it('says nothing about refunds while the feature is off, so the page never promises what the product is not doing', async () => {
+    Object.assign(flags, { expiryPledge: false })
+    await renderHome()
+
+    expect(screen.queryByRole('heading', { name: ctaCopy.homeExpiryHeading })).not.toBeInTheDocument()
+  })
+})
+

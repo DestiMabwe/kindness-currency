@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import { HowItWorksDemo } from '@/components/home/HowItWorksDemo'
+import { ExpiryPromiseSection } from '@/components/home/ExpiryPromiseSection'
+import { flags } from '@/lib/flags'
 import { createServiceClient } from '@/lib/supabase/service'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createTemplateRepository } from '@/lib/templateRepository'
@@ -131,6 +133,8 @@ export default async function HomePage() {
       </HeroTintWash>
 
       <HowItWorksDemo couponTitle={demoCouponTitle} />
+
+      {flags.expiryPledge && <ExpiryPromiseSection />}
 
       <div className="mt-auto border-t border-[#1A1A2E]/7 bg-[#FFF8F0] px-5.5 py-5.5 text-center">
         <div className="text-[15px] text-[#1A1A2E] italic opacity-85" style={{ fontFamily: 'var(--font-playfair)' }}>
