@@ -17,23 +17,6 @@ export const ctaCopy = {
     { title: 'They call it in', body: "They tap the promise when they're ready." },
     { title: 'You deliver', body: 'Enter their PIN. Promise kept.' },
   ],
-  homeExpiryHeading: 'Give a promise a reason to happen',
-  homeExpirySteps: [
-    {
-      title: 'They choose',
-      body: 'Use it now, save it for later, or set it aside.',
-    },
-    {
-      title: 'A gentle countdown',
-      body: 'They see “Kept before 12 Jan”. They are never charged.',
-    },
-    {
-      title: 'You get 80% back',
-      body: 'If coupons go unused, we refund 80% of what you paid for them.',
-    },
-  ],
-  homeExpiryFinePrint:
-    'Only for gifts with an expiry date. Not for gifts the recipient sets aside, or gifts bought before this launched.',
   previewAllCoupons: 'Preview All Coupons',
   previewSampleCoupons: 'How You Create Your Perfect Gift',
   howYouCreateStepPersonalize: 'Personalize',
