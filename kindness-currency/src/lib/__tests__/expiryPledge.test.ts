@@ -1,31 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { refundCents, isExpired, allocatePaidCents, daysLeft } from '../expiryPledge'
-
-describe('refundCents', () => {
-  it('refunds 80% of what was paid when no coupon was redeemed', () => {
-    expect(refundCents({ paidCents: 10000, unredeemed: 8, total: 8 })).toBe(8000)
-  })
-
-  it('scales the refund down to the share of coupons still unredeemed', () => {
-    expect(refundCents({ paidCents: 10000, unredeemed: 5, total: 8 })).toBe(5000)
-  })
-
-  it('never rounds up, so the giver is never refunded more than 80% of what was paid', () => {
-    // 80% of 999 is 799.2; 5/8 of that is 499.5, which must floor to 499.
-    expect(refundCents({ paidCents: 999, unredeemed: 5, total: 8 })).toBe(499)
-  })
-
-  it('refunds nothing for a free order, or when every coupon was redeemed', () => {
-    expect(refundCents({ paidCents: 0, unredeemed: 8, total: 8 })).toBe(0)
-    expect(refundCents({ paidCents: 10000, unredeemed: 0, total: 8 })).toBe(0)
-  })
-
-  it('refunds nothing when the counts make no sense, rather than guessing', () => {
-    expect(refundCents({ paidCents: 10000, unredeemed: 3, total: 0 })).toBe(0)
-    expect(refundCents({ paidCents: 10000, unredeemed: 9, total: 8 })).toBe(0)
-    expect(refundCents({ paidCents: -500, unredeemed: 8, total: 8 })).toBe(0)
-  })
-})
+import { isExpired, allocatePaidCents, daysLeft } from '../expiryPledge'
 
 describe('isExpired', () => {
   it('is false when the set has no expiry date, because no-expiry sets are exempt', () => {

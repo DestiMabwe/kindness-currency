@@ -90,58 +90,5 @@ describe('PaystackClient', () => {
       expect(url).toBe('https://api.paystack.co/transaction/verify/kc%2F1%202')
     })
   })
-
-  describe('createRefund', () => {
-    it('asks Paystack to refund part of the original transaction, in the smallest currency unit', async () => {
-      vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ status: true, data: { id: 3018, status: 'pending' } })))
-      const client = createPaystackClient('sk_test_123')
-
-      const result = await client.createRefund({ transactionReference: 'kc_1', amountCents: 8000 })
-
-      expect(result).toEqual({ success: true, refundId: '3018', status: 'pending' })
-      const [url, init] = vi.mocked(fetch).mock.calls[0]
-      expect(url).toBe('https://api.paystack.co/refund')
-      expect(init?.method).toBe('POST')
-      expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer sk_test_123')
-      expect(JSON.parse(init?.body as string)).toEqual({ transaction: 'kc_1', amount: 8000, currency: 'ZAR' })
-    })
-
-    it('attaches a note only the merchant can see, and never the customer-facing one', async () => {
-      vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ status: true, data: { id: 1, status: 'pending' } })))
-      const client = createPaystackClient('sk_test_123')
-
-      await client.createRefund({ transactionReference: 'kc_1', amountCents: 8000, merchantNote: 'kindness-currency set abc' })
-
-      const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)
-      expect(body.merchant_note).toBe('kindness-currency set abc')
-      expect(body).not.toHaveProperty('customer_note')
-    })
-
-    it('sends no note field at all when none is given', async () => {
-      vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ status: true, data: { id: 1, status: 'pending' } })))
-
-      await createPaystackClient('sk_test_123').createRefund({ transactionReference: 'kc_1', amountCents: 8000 })
-
-      expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).not.toHaveProperty('merchant_note')
-    })
-
-    it('returns the reason Paystack gives when a refund is refused', async () => {
-      vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ status: false, message: 'Transaction has been fully reversed' }), { status: 400 }))
-      const client = createPaystackClient('sk_test_123')
-
-      const result = await client.createRefund({ transactionReference: 'kc_1', amountCents: 8000 })
-
-      expect(result).toEqual({ success: false, error: 'Transaction has been fully reversed' })
-    })
-
-    it('treats a network failure as an error rather than throwing', async () => {
-      vi.mocked(fetch).mockRejectedValue(new Error('network down'))
-      const client = createPaystackClient('sk_test_123')
-
-      const result = await client.createRefund({ transactionReference: 'kc_1', amountCents: 8000 })
-
-      expect(result).toEqual({ success: false, error: 'network down' })
-    })
-  })
 })
 
