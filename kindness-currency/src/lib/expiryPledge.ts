@@ -1,17 +1,3 @@
-/** Share of the paid amount returned to the giver, in percent; Kindness Currency keeps the rest. */
-export const REFUND_PERCENT = 80
-
-/**
- * What the giver gets back when a set expires: 80% of the amount actually paid (after any discount),
- * scaled by the share of coupons still unredeemed. Integer arithmetic, floored, so it can never
- * round in the giver's favour. Bad inputs refund nothing rather than guess.
- */
-export function refundCents(input: { paidCents: number; unredeemed: number; total: number }): number {
-  const { paidCents, unredeemed, total } = input
-  if (paidCents <= 0 || total <= 0 || unredeemed <= 0 || unredeemed > total) return 0
-  return Math.floor((paidCents * REFUND_PERCENT * unredeemed) / (100 * total))
-}
-
 /** A set with no expiry date never expires. The date is the last open day, ending 23:59:59 UTC. */
 export function isExpired(expiryDate: string | null, now: Date): boolean {
   if (!expiryDate) return false
